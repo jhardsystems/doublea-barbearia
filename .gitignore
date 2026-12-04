@@ -1,0 +1,10 @@
+.env
+node_modules/
+storage/*
+!storage/.htaccess
+!storage/README.md
+public/app-path.php
+*.sqlite
+*.log
+
+.claude/settings.local.json

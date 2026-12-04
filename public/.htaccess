@@ -1,0 +1,37 @@
+# DoubleA — configuração Apache (HostGator / cPanel)
+Options -Indexes -MultiViews
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Forçar HTTPS (ativar depois de instalar o certificado SSL no cPanel)
+  # RewriteCond %{HTTPS} !=on
+  # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+  # Bloquear ficheiros sensíveis caso sejam copiados por engano para public_html
+  RewriteRule (^|/)\.(?!well-known/) - [F,L]
+  RewriteRule \.(env|sql|sqlite|log|md|lock|json)$ - [F,L,NC]
+  RewriteRule ^app-path\.php$ - [F,L]
+
+  # Ficheiros e pastas existentes são servidos diretamente; o resto vai para index.php
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^ index.php [L,QSA]
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  <FilesMatch "\.(css|js|woff2|webp|avif|jpg|png|svg|ico)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>
+
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json image/svg+xml text/calendar application/xml
+</IfModule>
+
+AddType font/woff2 .woff2
+AddType image/avif .avif
+AddType image/webp .webp

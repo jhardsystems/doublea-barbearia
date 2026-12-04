@@ -1,0 +1,314 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * Testes automáticos (sem dependências). Usam uma base SQLite temporária em storage/test.sqlite.
+ *   npm test        (local, PHP em WebAssembly)
+ *   php tests/run.php   (em qualquer PHP 8.1+ com pdo_sqlite)
+ */
+
+require __DIR__ . '/../app/bootstrap.php';
+
+use DoubleA\App;
+use DoubleA\Auth;
+use DoubleA\Availability;
+use DoubleA\BookingService;
+use DoubleA\Clock;
+use DoubleA\Csrf;
+use DoubleA\Database;
+use DoubleA\Env;
+use DoubleA\Schema;
+use DoubleA\Settings;
+use DoubleA\SlotUnavailableException;
+use DoubleA\ValidationException;
+use DoubleA\Validator;
+
+// A sessão tem de começar antes de qualquer saída (como num pedido HTTP real)
+\DoubleA\Session::start();
+
+set_exception_handler(static function (\Throwable $e): void {
+    echo "\nERRO INESPERADO: " . get_class($e) . ': ' . $e->getMessage() . ' em ' . $e->getFile() . ':' . $e->getLine() . "\n";
+    exit(2);
+});
+
+$GLOBALS['__pass'] = 0;
+$GLOBALS['__fail'] = [];
+
+function check(bool $cond, string $label): void
+{
+    if ($cond) {
+        $GLOBALS['__pass']++;
+    } else {
+        $GLOBALS['__fail'][] = $label;
+        echo "  FALHOU: $label\n";
+    }
+}
+
+function eq(mixed $a, mixed $b, string $label): void
+{
+    check($a === $b, $label . ($a === $b ? '' : ' (obtido: ' . json_encode($a, JSON_UNESCAPED_UNICODE) . ', esperado: ' . json_encode($b, JSON_UNESCAPED_UNICODE) . ')'));
+}
+
+/** @return string|null classe da exceção lançada */
+function throws(callable $fn): ?string
+{
+    try {
+        $fn();
+    } catch (\Throwable $e) {
+        return get_class($e);
+    }
+    return null;
+}
+
+function section(string $name): void
+{
+    echo "- $name\n";
+}
+
+// ---------- preparação: base de dados limpa ----------
+$dbPath = APP_ROOT . '/storage/test.sqlite';
+foreach ([$dbPath, "$dbPath-journal", "$dbPath-wal", "$dbPath-shm"] as $f) {
+    if (is_file($f)) {
+        unlink($f);
+    }
+}
+Env::set('DB_DRIVER', 'sqlite');
+Env::set('DB_SQLITE_PATH', 'storage/test.sqlite');
+$db = Database::fromEnv();
+Schema::install($db);
+$app = new App($db);
+
+$now = Clock::nowDb();
+$svc = static function (string $name, int $dur, int $price) use ($db, $now): int {
+    return $db->insert('services', ['name' => $name, 'description' => '', 'duration_min' => $dur, 'price_cents' => $price,
+        'price_from' => 0, 'is_featured' => 0, 'is_active' => 1, 'is_placeholder' => 0, 'sort_order' => 0, 'created_at' => $now, 'updated_at' => $now]);
+};
+$cut = $svc('Corte', 30, 1500);
+$combo = $svc('Corte e barba', 50, 2300);
+$color = $svc('Coloração', 30, 1500);
+$inactive = $svc('Antigo', 30, 1000);
+$db->update('services', ['is_active' => 0], ['id' => $inactive]);
+
+$s1 = $db->insert('staff', ['name' => 'Ana', 'role_title' => '', 'bio' => '', 'is_active' => 1, 'is_placeholder' => 0, 'sort_order' => 1, 'created_at' => $now, 'updated_at' => $now]);
+$s2 = $db->insert('staff', ['name' => 'Bruno', 'role_title' => '', 'bio' => '', 'is_active' => 1, 'is_placeholder' => 0, 'sort_order' => 2, 'created_at' => $now, 'updated_at' => $now]);
+foreach ([[$s1, $cut], [$s1, $combo], [$s1, $color], [$s2, $cut], [$s2, $combo]] as [$a, $b]) {
+    $db->insert('staff_services', ['staff_id' => $a, 'service_id' => $b]);
+}
+// Terça a sábado 09:30–19:00 com almoço 13:00–14:00 às terças
+foreach ([2, 3, 4, 5, 6] as $wd) {
+    $db->update('business_hours', ['is_open' => 1, 'opens_at' => '09:30', 'closes_at' => '19:00'], ['weekday' => $wd]);
+}
+$db->insert('breaks', ['weekday' => 2, 'starts_at' => '13:00', 'ends_at' => '14:00', 'label' => 'Almoço']);
+$app->settings->save(['slot_step_min' => '15', 'buffer_min' => '0', 'min_notice_min' => '60', 'max_advance_days' => '60', 'auto_confirm' => '1', 'staff_selection_enabled' => '1', 'allow_customer_cancel' => '1', 'cancel_min_hours' => '24']);
+
+// "Agora" = segunda-feira, 30/11/2026, 10:00 em Lisboa (inverno: UTC+0)
+Clock::freeze(new DateTimeImmutable('2026-11-30 10:00', Clock::local()));
+$av = $app->availability;
+$bk = $app->bookings;
+$times = static fn (array $slots) => array_map(static fn ($s) => $s['time'], $slots);
+$TUE = '2026-12-01';
+
+// ---------- disponibilidade ----------
+section('Disponibilidade básica');
+$slots = $av->slotsForRange($TUE, $TUE, 30, [$s1])[$TUE];
+$t = $times($slots);
+eq($t[0] ?? null, '09:30', 'primeiro horário = abertura');
+eq(end($t), '18:30', 'último horário termina à hora de fecho (30 min)');
+check(in_array('12:30', $t, true), '12:30 disponível (acaba às 13:00, início da pausa)');
+check(!in_array('12:45', $t, true), '12:45 indisponível (sobrepõe a pausa)');
+check(!in_array('13:00', $t, true) && !in_array('13:45', $t, true), 'sem horários dentro da pausa');
+check(in_array('14:00', $t, true), '14:00 disponível (fim da pausa)');
+eq($av->slotsForRange('2026-11-30', '2026-11-30', 30, [$s1])['2026-11-30'], [], 'segunda-feira fechada');
+eq($av->slotsForRange('2026-11-29', '2026-11-29', 30, [$s1])['2026-11-29'], [], 'datas passadas sem horários');
+$t50 = $times($av->slotsForRange($TUE, $TUE, 50, [$s1])[$TUE]);
+eq(end($t50), '18:00', 'duração de 50 min: último início 18:00 (18:15 já passaria das 19:00)');
+check(in_array('12:00', $t50, true), '50 min às 12:00 cabe antes da pausa (termina 12:50)');
+check(!in_array('12:15', $t50, true), '50 min às 12:15 não cabe (termina 13:05)');
+
+section('Antecedência mínima e limite futuro');
+Clock::freeze(new DateTimeImmutable('2026-12-01 10:05', Clock::local()));
+$t = $times($av->slotsForRange($TUE, $TUE, 30, [$s1])[$TUE]);
+eq($t[0] ?? null, '11:15', 'com 60 min de antecedência, às 10:05 o primeiro horário é 11:15');
+Clock::freeze(new DateTimeImmutable('2026-11-30 10:00', Clock::local()));
+$far = '2027-02-02';
+eq($av->slotsForRange($far, $far, 30, [$s1])[$far], [], 'além de max_advance_days (60) não há horários');
+
+section('Profissionais elegíveis');
+eq(array_map(static fn ($s) => (int) $s['id'], $av->eligibleStaff([$cut])), [$s1, $s2], 'corte: os dois profissionais');
+eq(array_map(static fn ($s) => (int) $s['id'], $av->eligibleStaff([$cut, $color])), [$s1], 'corte + coloração: só quem faz ambos');
+eq($av->eligibleStaff([$color], $s2), [], 'profissional que não faz o serviço não é elegível');
+eq(throws(fn () => $av->resolveServices([$inactive])), ValidationException::class, 'serviço inativo é recusado');
+eq(throws(fn () => $av->resolveServices([])), ValidationException::class, 'sem serviços é recusado');
+eq(throws(fn () => $av->resolveServices(['1 OR 1=1'])), ValidationException::class, 'id de serviço malformado é recusado');
+eq(count($av->resolveServices([(string) $cut, $cut])), 1, 'serviços repetidos contam uma vez');
+
+// ---------- marcações ----------
+section('Criar marcações e impedir sobreposições');
+$base = ['name' => 'Cliente Teste', 'phone' => '912 345 678', 'email' => '', 'notes' => '', 'date' => $TUE];
+$r1 = $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => (string) $s1, 'time' => '10:00']), '10.0.0.1');
+eq($r1['booking']['status'], 'confirmed', 'marcação criada e confirmada automaticamente');
+eq($r1['booking']['customer_phone'], '912345678', 'telemóvel normalizado');
+eq(strlen($r1['token']), 48, 'token de gestão com 48 caracteres hex');
+check(hash('sha256', $r1['token']) === $r1['booking']['manage_token_hash'], 'só o hash do token é guardado');
+eq(Clock::toLocal($r1['booking']['starts_at'])->format('Y-m-d H:i'), '2026-12-01 10:00', 'início guardado em UTC e lido em hora de Lisboa');
+
+$ana = $times($av->slotsForRange($TUE, $TUE, 30, [$s1])[$TUE]);
+check(!in_array('10:00', $ana, true), 'Ana deixa de ter 10:00');
+check(!in_array('09:45', $ana, true), 'Ana: 09:45 (30 min) sobrepõe a marcação das 10:00');
+check(in_array('09:30', $ana, true) && in_array('10:30', $ana, true), 'Ana: 09:30 e 10:30 continuam livres');
+$any = $times($av->slotsForRange($TUE, $TUE, 30, [$s1, $s2])[$TUE]);
+check(in_array('10:00', $any, true), 'com "sem preferência", 10:00 continua livre (Bruno)');
+
+eq(throws(fn () => $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => (string) $s1, 'time' => '10:00', 'phone' => '913 000 001']), '10.0.0.2')), SlotUnavailableException::class, 'mesmo horário e profissional: recusado no servidor');
+eq(throws(fn () => $bk->create(array_merge($base, ['services' => [$combo], 'staff_id' => (string) $s1, 'time' => '09:30', 'phone' => '913 000 002']), '10.0.0.2')), SlotUnavailableException::class, 'serviço de 50 min às 09:30 colide com as 10:00');
+$r2 = $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => 'any', 'time' => '10:00', 'phone' => '913 000 003']), '10.0.0.3');
+eq((int) $r2['booking']['staff_id'], $s2, '"sem preferência" atribui o profissional livre (Bruno)');
+eq(throws(fn () => $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => 'any', 'time' => '10:00', 'phone' => '913 000 004']), '10.0.0.4')), SlotUnavailableException::class, 'todos ocupados às 10:00: recusado');
+eq(throws(fn () => $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => 'any', 'time' => '10:10', 'phone' => '913 000 005']), '10.0.0.5')), SlotUnavailableException::class, 'hora fora da grelha (10:10) recusada');
+eq(throws(fn () => $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => 'any', 'time' => '13:15', 'phone' => '913 000 006']), '10.0.0.6')), SlotUnavailableException::class, 'hora dentro da pausa recusada');
+eq(throws(fn () => $bk->create(array_merge($base, ['date' => '2026-11-30', 'services' => [$cut], 'staff_id' => 'any', 'time' => '11:00', 'phone' => '913 000 007']), '10.0.0.7')), SlotUnavailableException::class, 'dia fechado recusado');
+eq(throws(fn () => $bk->create(array_merge($base, ['services' => [$color], 'staff_id' => (string) $s2, 'time' => '15:00', 'phone' => '913 000 008']), '10.0.0.8')), SlotUnavailableException::class, 'profissional que não faz o serviço recusado');
+eq(throws(fn () => $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => 'any', 'time' => '25:00', 'phone' => '913 000 009']), '10.0.0.9')), ValidationException::class, 'hora inválida recusada');
+eq(throws(fn () => $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => 'any', 'date' => '2026-02-30', 'time' => '10:00', 'phone' => '913 000 010']), '10.0.0.10')), ValidationException::class, 'data inexistente recusada');
+
+section('Intervalo de preparação entre marcações');
+$app->settings->save(['buffer_min' => '10']);
+$ana = $times($av->slotsForRange($TUE, $TUE, 30, [$s1])[$TUE]);
+check(!in_array('10:30', $ana, true), 'com 10 min de preparação, 10:30 deixa de estar livre');
+check(in_array('10:45', $ana, true), '10:45 continua livre');
+check(!in_array('09:30', $ana, true), '09:30 (termina 10:00) já não deixa 10 min antes da marcação seguinte');
+$app->settings->save(['buffer_min' => '0']);
+
+section('Cancelar liberta o horário');
+eq($bk->changeStatus((int) $r1['booking']['id'], 'cancelled'), null, 'cancelar pelo painel');
+check(in_array('10:00', $times($av->slotsForRange($TUE, $TUE, 30, [$s1])[$TUE]), true), 'horário volta a estar livre');
+check(is_string($bk->changeStatus((int) $r1['booking']['id'], 'confirmed')), 'marcação cancelada não pode ser reativada');
+eq($bk->changeStatus((int) $r2['booking']['id'], 'completed'), null, 'confirmada -> concluída');
+check(is_string($bk->changeStatus((int) $r2['booking']['id'], 'inexistente')), 'estado desconhecido recusado');
+
+section('Indisponibilidades');
+$db->insert('time_off', ['staff_id' => $s1, 'starts_at' => Clock::toDb(Clock::parseLocal($TUE, '15:00')), 'ends_at' => Clock::toDb(Clock::parseLocal($TUE, '17:00')), 'reason' => 'Formação', 'created_at' => $now]);
+$ana = $times($av->slotsForRange($TUE, $TUE, 30, [$s1])[$TUE]);
+check(!in_array('15:00', $ana, true) && !in_array('16:45', $ana, true) && !in_array('14:45', $ana, true), 'indisponibilidade de um profissional bloqueia o período');
+check(in_array('17:00', $ana, true), 'termina às 17:00');
+check(in_array('15:00', $times($av->slotsForRange($TUE, $TUE, 30, [$s2])[$TUE]), true), 'não afeta os outros profissionais');
+$WED = '2026-12-02';
+$db->insert('time_off', ['staff_id' => null, 'starts_at' => Clock::toDb(Clock::localDayStart($WED)), 'ends_at' => Clock::toDb(Clock::localDayStart($WED)->modify('+1 day')), 'reason' => 'Feriado', 'created_at' => $now]);
+eq($av->slotsForRange($WED, $WED, 30, [$s1, $s2])[$WED], [], 'indisponibilidade da barbearia fecha o dia');
+
+section('Mudança de hora (Europe/Lisbon)');
+// 29/03/2026: às 01:00 os relógios avançam para 02:00. Abrimos domingo 00:00–04:00 só neste teste.
+$db->update('business_hours', ['is_open' => 1, 'opens_at' => '00:00', 'closes_at' => '04:00'], ['weekday' => 7]);
+Clock::freeze(new DateTimeImmutable('2026-03-20 10:00', Clock::local()));
+$dst = $times($av->slotsForRange('2026-03-29', '2026-03-29', 30, [$s1])['2026-03-29']);
+check(!array_filter($dst, static fn ($x) => str_starts_with($x, '01:')), 'nenhum horário na hora que não existe (01:00–01:59)');
+eq($dst[0] ?? null, '00:00', 'primeiro horário 00:00');
+check(in_array('02:00', $dst, true), 'continua às 02:00 (hora de verão)');
+eq(count($dst), 11, 'número correto de horários num dia com 23 h (3 h reais entre 00:00 e 04:00)');
+check(Clock::parseLocal('2026-03-29', '01:30') === null, 'hora inexistente é recusada na marcação');
+$db->update('business_hours', ['is_open' => 0], ['weekday' => 7]);
+Clock::freeze(new DateTimeImmutable('2026-11-30 10:00', Clock::local()));
+
+section('Validação de dados pessoais');
+$err = static function (array $in): array {
+    try {
+        BookingService::validateCustomer($in);
+        return [];
+    } catch (ValidationException $e) {
+        return $e->errors;
+    }
+};
+check(isset($err(['name' => '', 'phone' => '912345678'])['name']), 'nome em falta');
+check(isset($err(['name' => 'A', 'phone' => '912345678'])['name']), 'nome demasiado curto');
+check(isset($err(['name' => '<script>', 'phone' => '912345678'])['name']), 'nome com caracteres inválidos');
+check(isset($err(['name' => 'João', 'phone' => '12345'])['phone']), 'telemóvel inválido');
+check(isset($err(['name' => 'João', 'phone' => ''])['phone']), 'telemóvel em falta');
+check(isset($err(['name' => 'João', 'phone' => '912345678', 'email' => 'nao-e-email'])['email']), 'email inválido');
+check(isset($err(['name' => 'João', 'phone' => '912345678', 'notes' => str_repeat('a', 501)])['notes']), 'nota demasiado longa');
+eq($err(['name' => "Maria d'Almeida-Sá", 'phone' => '+351 912 345 678', 'email' => 'Maria@Exemplo.PT']), [], 'dados válidos aceites (nome com acentos, apóstrofo e hífen)');
+check(Validator::isPhone('+44 7700 900123'), 'número internacional aceite');
+check(Validator::isPhone('253 000 000'), 'fixo de Braga aceite');
+check(!Validator::isPhone('812345678'), 'número português que não começa por 2/3/9 recusado');
+eq(Validator::parsePriceToCents('12,50'), 1250, 'preço com vírgula');
+eq(Validator::parsePriceToCents('abc'), null, 'preço inválido');
+
+section('Limite de marcações por telemóvel');
+$ok = 0;
+for ($i = 0; $i < 5; $i++) {
+    try {
+        $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => 'any', 'date' => '2026-12-03', 'time' => sprintf('%02d:00', 10 + $i), 'phone' => '961 111 111']), '10.1.0.' . $i);
+        $ok++;
+    } catch (ValidationException $e) {
+        eq($e->kind, 'rate_limited', 'a 5.ª marcação do mesmo número no mesmo dia é limitada');
+    }
+}
+eq($ok, 4, 'até 4 marcações por telemóvel em 24 h');
+
+section('Cancelamento pelo cliente');
+$r3 = $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => 'any', 'date' => '2026-12-04', 'time' => '11:00', 'phone' => '962 222 222']), '10.2.0.1');
+$wrong = ($r3['token'][0] === 'a' ? 'b' : 'a') . substr($r3['token'], 1);
+check($bk->findByToken($r3['booking']['reference'], $wrong) === null, 'token errado não dá acesso');
+check($bk->findByToken($r3['booking']['reference'], $r3['token']) !== null, 'token certo dá acesso');
+check($bk->findByToken("' OR 1=1 --", $r3['token']) === null, 'referência malformada recusada');
+check($bk->customerCanCancel($r3['booking']), 'pode cancelar com mais de 24 h de antecedência');
+Clock::freeze(new DateTimeImmutable('2026-12-03 12:00', Clock::local()));
+check(!$bk->customerCanCancel($bk->find((int) $r3['booking']['id'])), 'não pode cancelar a menos de 24 h');
+Clock::freeze(new DateTimeImmutable('2026-11-30 10:00', Clock::local()));
+check($bk->cancelByCustomer($bk->find((int) $r3['booking']['id'])), 'cancelamento pelo cliente');
+eq($bk->find((int) $r3['booking']['id'])['cancelled_by'], 'customer', 'registado como cancelado pelo cliente');
+
+section('Confirmação manual');
+$app->settings->save(['auto_confirm' => '0']);
+$r4 = $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => 'any', 'date' => '2026-12-04', 'time' => '15:00', 'phone' => '963 333 333']), '10.3.0.1');
+eq($r4['booking']['status'], 'pending', 'sem confirmação automática fica pendente');
+$both = $av->slotsForRange('2026-12-04', '2026-12-04', 30, [(int) $r4['booking']['staff_id']])['2026-12-04'];
+check(!in_array('15:00', $times($both), true), 'uma marcação pendente também ocupa o horário');
+$app->settings->save(['auto_confirm' => '1']);
+
+section('Anonimização (RGPD)');
+Clock::freeze(new DateTimeImmutable('2029-01-10 10:00', Clock::local()));
+check($bk->anonymizeOlderThan(24) >= 1, 'marcações com mais de 24 meses anonimizadas');
+$a = $bk->find((int) $r4['booking']['id']);
+eq([$a['customer_name'], $a['customer_phone'], $a['customer_email']], ['Cliente anonimizado', '-', null], 'dados pessoais removidos');
+Clock::freeze(new DateTimeImmutable('2026-11-30 10:00', Clock::local()));
+
+section('Autenticação do painel');
+$auth = new Auth($db, $app->limiter);
+$adminId = $auth->createAdmin('Gestor@Exemplo.pt', 'Gestor', 'uma frase longa e segura');
+check(str_starts_with((string) $db->value('SELECT password_hash FROM admins WHERE id = ?', [$adminId]), '$2y$') || str_starts_with((string) $db->value('SELECT password_hash FROM admins WHERE id = ?', [$adminId]), '$argon'), 'palavra-passe guardada com hash (bcrypt/argon2)');
+eq($auth->attempt('gestor@exemplo.pt', 'uma frase longa e segura', '1.1.1.1'), $adminId, 'login correto (email sem distinção de maiúsculas)');
+check(is_string($auth->attempt('gestor@exemplo.pt', 'errada', '1.1.1.1')), 'palavra-passe errada recusada');
+check(is_string($auth->attempt('ninguem@exemplo.pt', 'x', '1.1.1.1')), 'email inexistente recusado com a mesma mensagem');
+eq($auth->attempt('ninguem@exemplo.pt', 'x', '1.1.1.9'), 'Email ou palavra-passe incorretos.', 'mensagem genérica');
+for ($i = 0; $i < 5; $i++) {
+    $auth->attempt('gestor@exemplo.pt', 'errada' . $i, '2.2.2.' . $i);
+}
+check(str_contains((string) $auth->attempt('gestor@exemplo.pt', 'uma frase longa e segura', '3.3.3.3'), 'Demasiadas'), 'conta bloqueada 15 min após 5 falhas (mesmo com a palavra-passe certa)');
+Clock::freeze(new DateTimeImmutable('2026-11-30 10:20', Clock::local()));
+eq($auth->attempt('gestor@exemplo.pt', 'uma frase longa e segura', '3.3.3.3'), $adminId, 'desbloqueia depois de 15 minutos');
+Clock::freeze(new DateTimeImmutable('2026-11-30 10:00', Clock::local()));
+eq(throws(fn () => $auth->createAdmin('x@y.pt', 'X', 'curta')), ValidationException::class, 'palavra-passe curta recusada');
+check($auth->changePassword($adminId, 'errada', 'outra frase longa e segura') !== null, 'mudar palavra-passe exige a atual');
+eq($auth->changePassword($adminId, 'uma frase longa e segura', 'outra frase longa e segura'), null, 'mudar palavra-passe');
+
+section('CSRF');
+$_SESSION = [];
+$tok = Csrf::token();
+check(Csrf::check($tok), 'token válido aceite');
+check(!Csrf::check('x' . substr($tok, 1)), 'token alterado recusado');
+check(!Csrf::check(null) && !Csrf::check(''), 'sem token recusado');
+
+section('Definições');
+[$v, $e] = Settings::validate(['business_name' => 'DoubleA', 'email' => 'mau', 'maps_url' => 'javascript:alert(1)', 'phone' => 'abc'], 'negocio');
+check(isset($e['email'], $e['maps_url'], $e['phone']), 'email, URL (javascript:) e telefone inválidos recusados');
+[$v, $e] = Settings::validate(['slot_step_min' => '0', 'max_advance_days' => '30'], 'marcacoes');
+check(isset($e['slot_step_min']) && !isset($e['max_advance_days']), 'limites numéricos validados');
+
+section('Escape de HTML');
+eq(e('<img src=x onerror=alert(1)>'), '&lt;img src=x onerror=alert(1)&gt;', 'e() escapa HTML');
+
+// ---------- resultado ----------
+$fails = count($GLOBALS['__fail']);
+echo "\n" . $GLOBALS['__pass'] . " verificações passaram, {$fails} falharam.\n";
+@unlink($dbPath);
+exit($fails === 0 ? 0 : 1);

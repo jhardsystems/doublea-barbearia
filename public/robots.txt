@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /admin
+Disallow: /api/
+Disallow: /marcacao/
+
+# Substituir pelo domínio final antes de publicar:
+# Sitemap: https://www.DOMINIO.pt/sitemap.xml
