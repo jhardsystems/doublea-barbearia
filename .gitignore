@@ -8,3 +8,7 @@ public/app-path.php
 *.log
 
 .claude/settings.local.json
+
+# GitHub Pages (gerado por pages-build/build.mjs)
+_site/
+storage/pages-*

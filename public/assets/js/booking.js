@@ -64,6 +64,8 @@
 
   function api(path, opts) {
     opts = opts || {};
+    // Versão GitHub Pages: os pedidos vão para o Supabase (assets/js/pages.js). Na HostGator não existe.
+    if (window.DoubleaApi) return window.DoubleaApi(path, opts);
     var headers = { 'Accept': 'application/json' };
     if (opts.body) { headers['Content-Type'] = 'application/json'; headers['X-CSRF-Token'] = cfg ? cfg.csrf : ''; }
     return fetch(API + path, { method: opts.method || 'GET', headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined, credentials: 'same-origin' })
