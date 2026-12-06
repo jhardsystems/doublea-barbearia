@@ -1,8 +1,9 @@
 /*
- * DoubleA — ligação da versão estática (GitHub Pages) ao Supabase.
+ * DoubleA — versão estática de demonstração (GitHub Pages, sem servidor).
  * Só é incluído pelo build do Pages (pages-build/build.mjs). Na HostGator não existe.
  *
- *  - window.DoubleaApi: substitui a API PHP usada por booking.js (mesmas respostas).
+ *  - window.DoubleaApi: substitui a API PHP usada por booking.js (mesmas respostas),
+ *    com a base de dados a correr no navegador (demo-db.js). Nada é enviado à barbearia.
  *  - Página inicial: atualiza "próximas horas livres", "aberto agora" e o dia de hoje.
  *  - marcacao.html: mostra, cancela e exporta para o calendário a marcação do link.
  */
@@ -11,18 +12,28 @@
   var CFG = window.DOUBLEA_PAGES || {};
   var BASE = (CFG.base || '').replace(/\/$/, '');
 
+  // Demonstração: a "base de dados" corre neste navegador (demo-db.js + PGlite), carregada só quando é precisa.
+  var engine = null;
   function rpc(fn, args) {
-    return fetch(CFG.url + '/rest/v1/rpc/' + fn, {
-      method: 'POST',
-      headers: { 'apikey': CFG.key, 'Authorization': 'Bearer ' + CFG.key, 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify(args || {}),
-    }).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (data) {
-        var status = res.ok ? ((data && data._status) || 200) : res.status;
-        if (!res.ok && data && data.message && !data.error) data = { error: 'server_error', message: 'Ocorreu um erro inesperado. Tenta novamente dentro de instantes.' };
-        return { status: status, ok: status < 400, data: data };
-      });
+    if (!engine) engine = import(BASE + '/assets/demo/demo-db.js?v=' + CFG.demoVersion);
+    return engine.then(function (m) { return m.rpc(CFG, fn, args || {}); }, function (err) {
+      engine = null;
+      console.error(err);
+      return { status: 503, ok: false, data: { error: 'server_error', message: 'Não foi possível iniciar a marcação neste navegador. Recarrega a página.' } };
     });
+  }
+
+  // Aviso fixo: nesta versão as marcações não chegam à barbearia.
+  var DEMO_NOTE = 'Versão de demonstração: as marcações ficam guardadas só neste navegador e não são enviadas à barbearia.';
+  function demoNotice(target) {
+    if (!target || document.querySelector('[data-demo-note]')) return;
+    var d = document.createElement('div');
+    d.className = 'alert';
+    d.style.cssText = 'background:var(--gold);color:var(--on-gold);border-color:var(--gold);font-weight:700';
+    d.setAttribute('data-demo-note', '');
+    d.setAttribute('role', 'note');
+    var p = document.createElement('p'); p.textContent = DEMO_NOTE; d.appendChild(p);
+    target.parentNode.insertBefore(d, target);
   }
 
   function manageUrl(ref, token) { return BASE + '/marcacao?ref=' + encodeURIComponent(ref) + '&t=' + encodeURIComponent(token); }
@@ -116,61 +127,55 @@
 
   function home() {
     if (document.body.getAttribute('data-page') !== 'home') return;
-    rpc('site_info').then(function (r) {
-      if (!r.ok) return;
-      var info = r.data;
-      var st = openStatus(info);
-      setStatus(document.querySelector('.booth__status'), st);
-      setStatus(document.querySelector('.location__now'), st);
-      // Dia de hoje na tabela do horário
-      document.querySelectorAll('table.hours tbody tr').forEach(function (tr, i) {
-        var on = i + 1 === info.weekday;
-        tr.classList.toggle('is-today', on);
-        var th = tr.querySelector('th');
-        var tag = th && th.querySelector('.hours__today');
-        if (tag && !on) tag.remove();
-        if (!tag && on && th) { th.appendChild(document.createTextNode(' ')); var s = document.createElement('span'); s.className = 'hours__today'; s.textContent = 'hoje'; th.appendChild(s); }
-      });
-      var stamp = document.querySelector('.strip__stamp span');
-      if (stamp) { var p = info.today.split('-'); stamp.textContent = p[2] + '.' + p[1] + '.' + p[0]; }
+    var info = localInfo();
+    if (!info) return;
+    var st = openStatus(info);
+    setStatus(document.querySelector('.booth__status'), st);
+    setStatus(document.querySelector('.location__now'), st);
+    // Dia de hoje na tabela do horário
+    document.querySelectorAll('table.hours tbody tr').forEach(function (tr, i) {
+      var on = i + 1 === info.weekday;
+      tr.classList.toggle('is-today', on);
+      var th = tr.querySelector('th');
+      var tag = th && th.querySelector('.hours__today');
+      if (tag && !on) tag.remove();
+      if (!tag && on && th) { th.appendChild(document.createTextNode(' ')); var s = document.createElement('span'); s.className = 'hours__today'; s.textContent = 'hoje'; th.appendChild(s); }
+    });
+    var stamp = document.querySelector('.strip__stamp span');
+    if (stamp) { var p = info.today.split('-'); stamp.textContent = p[2] + '.' + p[1] + '.' + p[0]; }
 
-      // Próximas horas livres (primeiro serviço em destaque)
-      var featured = info.services.filter(function (s) { return s.is_featured; });
-      var svc = (featured[0] || info.services[0]);
-      var box = document.querySelector('.booth__next');
-      if (!svc || !box) return;
-      rpc('next_slots', { p_service: svc.id, p_max: 3 }).then(function (r2) {
-        if (!r2.ok || !Array.isArray(r2.data)) return;
-        var title = box.querySelector('.booth__next-title');
-        var list = box.querySelector('.next-slots');
-        var empty = box.querySelector('.next-slots__empty');
-        if (r2.data.length === 0) {
-          if (list) list.remove();
-          if (!empty) { empty = document.createElement('p'); empty.className = 'next-slots__empty'; empty.textContent = 'Sem horas livres nos próximos dias para marcação online. Vê outros dias ao marcar ou contacta a barbearia.'; title.after(empty); }
-          var sp = title.querySelector('span'); if (sp) sp.remove();
-          return;
-        }
-        if (empty) empty.remove();
-        if (!list) { list = document.createElement('ol'); list.className = 'next-slots'; list.setAttribute('role', 'list'); title.after(list); }
-        list.textContent = '';
-        var tomorrow = addDays(info.today, 1);
-        r2.data.forEach(function (s) {
-          var li = document.createElement('li');
-          var a = document.createElement('a');
-          a.className = 'next-slot';
-          a.href = BASE + '/marcar?servico=' + s.serviceId + '&data=' + s.date + '&hora=' + encodeURIComponent(s.time);
-          a.innerHTML = '<span class="next-slot__day"></span><span class="next-slot__time"></span><span class="visually-hidden"></span>';
-          a.children[0].textContent = s.date === info.today ? 'hoje' : (s.date === tomorrow ? 'amanhã' : shortDate(s.date));
-          a.children[1].textContent = s.time;
-          a.children[2].textContent = ': marcar ' + s.service + ' nesta hora';
-          li.appendChild(a);
-          list.appendChild(li);
-        });
-        var span = title.querySelector('span');
-        if (!span) { span = document.createElement('span'); title.appendChild(document.createTextNode(' ')); title.appendChild(span); }
-        span.textContent = 'para ' + r2.data[0].service.toLowerCase();
-      });
-    }).catch(function () {});
+    // Próximas horas livres: geradas no build; retira as que já passaram e corrige "hoje"/"amanhã".
+    var box = document.querySelector('.booth__next');
+    if (!box) return;
+    var tomorrow = addDays(info.today, 1);
+    var left = 0;
+    box.querySelectorAll('a.next-slot').forEach(function (a) {
+      var u = new URL(a.href, location.href);
+      var d = u.searchParams.get('data') || '', t = u.searchParams.get('hora') || '';
+      if (d < info.today || (d === info.today && t <= info.now)) { a.parentNode.remove(); return; }
+      left++;
+      var day = a.querySelector('.next-slot__day');
+      if (day) day.textContent = d === info.today ? 'hoje' : (d === tomorrow ? 'amanhã' : shortDate(d));
+    });
+    if (left === 0 && box.querySelector('.next-slots')) {
+      var title = box.querySelector('.booth__next-title');
+      box.querySelector('.next-slots').remove();
+      var sp = title && title.querySelector('span'); if (sp) sp.remove();
+      var empty = document.createElement('p'); empty.className = 'next-slots__empty';
+      empty.textContent = 'Vê as horas livres ao marcar.';
+      if (title) title.after(empty);
+    }
+  }
+
+  // "Agora" em Lisboa e horário publicado (sem servidor).
+  function localInfo() {
+    var hours = (CFG.info && CFG.info.hours) || [];
+    if (hours.length !== 7) return null;
+    var o = {};
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Lisbon', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date()).forEach(function (x) { o[x.type] = x.value; });
+    var today = o.year + '-' + o.month + '-' + o.day;
+    return { hours: hours, today: today, weekday: isoWd(today), now: o.hour + ':' + o.minute, shopClosedNow: false };
   }
 
   // ---------- marcacao.html ----------
@@ -229,6 +234,7 @@
       $('[data-m-notfound]').hidden = false;
     }
 
+    demoNotice(box);
     if (!/^[A-Z0-9]{6}$/.test(ref) || !/^[a-f0-9]{48}$/.test(token)) { notFound(); return; }
     rpc('get_booking', { p_ref: ref, p_token: token }).then(function (r) {
       if (!r.ok) { notFound(); return; }
@@ -253,7 +259,8 @@
   }
 
   preselect();
+  function bookingNotice() { var b = document.querySelector('[data-booking] .booking__layout'); if (b) demoNotice(b); }
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { home(); manage(); });
-  } else { home(); manage(); }
+    document.addEventListener('DOMContentLoaded', function () { home(); manage(); bookingNotice(); });
+  } else { home(); manage(); bookingNotice(); }
 })();

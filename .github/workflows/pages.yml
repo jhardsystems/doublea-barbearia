@@ -1,13 +1,12 @@
 name: Publicar no GitHub Pages
 
-# Site estático + Supabase. As páginas públicas (início, serviços) são geradas
-# com os dados do Supabase; o cron de hora em hora mantém-nas atualizadas depois
-# de mudanças no painel e mantém o projeto Supabase gratuito ativo.
+# Site estático de demonstração (sem servidor). A marcação corre no navegador do
+# visitante. O build diário renova as "próximas horas livres" da página inicial.
 on:
   push:
     branches: [main]
   schedule:
-    - cron: '17 * * * *'
+    - cron: '7 0 * * *'
   workflow_dispatch:
 
 permissions:
@@ -29,11 +28,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # URL e chave anon são públicas por natureza (vão para o browser); a segurança está no RLS.
       - run: node pages-build/build.mjs
-        env:
-          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
