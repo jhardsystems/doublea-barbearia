@@ -8,7 +8,9 @@ import { PGlite } from './pglite/index.js';
 import { pgcrypto } from './pglite/contrib/pgcrypto.js';
 import { btree_gist } from './pglite/contrib/btree_gist.js';
 
-const ALLOWED = ['booking_config', 'booking_days', 'booking_slots', 'create_booking', 'get_booking', 'cancel_booking', 'site_info', 'next_slots'];
+const ALLOWED = ['booking_config', 'booking_days', 'booking_slots', 'create_booking', 'get_booking', 'cancel_booking', 'site_info', 'next_slots',
+  // painel de demonstração (pages-build/painel.html): só existe neste navegador
+  'admin_calendar', 'admin_move_booking', 'admin_walk_in', 'admin_change_status'];
 let dbPromise = null;
 
 function open(cfg) {

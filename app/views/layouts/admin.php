@@ -6,6 +6,7 @@ use DoubleA\View;
 $nav = $nav ?? '';
 $items = [
     'agenda' => ['Agenda', 'admin'],
+    'calendario' => ['Calendário', 'admin/calendario'],
     'servicos' => ['Serviços', 'admin/servicos'],
     'profissionais' => ['Profissionais', 'admin/profissionais'],
     'horario' => ['Horário', 'admin/horario'],
@@ -20,6 +21,7 @@ $items = [
   <script src="<?= e(asset('js/head.js')) ?>"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
+  <?php if (!empty($admin)): ?><meta name="csrf-token" content="<?= e(Csrf::token()) ?>"><?php endif; ?>
   <title><?= e(($title ?? 'Entrar') . ' | Painel ' . $settings->get('business_name')) ?></title>
   <link rel="icon" href="<?= e(url('favicon.svg')) ?>" type="image/svg+xml">
   <link rel="stylesheet" href="<?= e(asset('css/admin.css')) ?>">

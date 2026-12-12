@@ -57,7 +57,7 @@ $contact = [
 
     <figure class="strip strip--hero" data-strip>
       <?php foreach ($heroFrames as $i => [$img, $alt]): ?>
-      <div class="strip__frame">
+      <div class="strip__frame strip__frame--<?= e($img) ?>">
         <?= picture($img, $alt, '(min-width: 64rem) 16rem, 34vw', 'strip__photo', $i === 0) ?>
         <span class="strip__count" aria-hidden="true"></span>
       </div>

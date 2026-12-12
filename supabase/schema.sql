@@ -696,6 +696,181 @@ begin
 end $$;
 
 -- -----------------------------------------------------------------------------
+-- Agenda em calendário (painel): dia em grelha, mudar horário, encaixes.
+-- Mesmas regras que app/src/Calendar.php: nunca sobrepõe marcações ativas do mesmo
+-- profissional; fora do horário/pausa/indisponibilidade/passado só com p_force.
+-- -----------------------------------------------------------------------------
+create or replace function public._hm(ts timestamptz) returns text
+language sql stable as $$ select to_char(ts at time zone 'Europe/Lisbon', 'HH24:MI'); $$;
+
+create or replace function public._cal_warnings(d date, s timestamptz, e timestamptz, p_staff bigint) returns text[]
+language plpgsql stable security definer set search_path = public as $$
+declare w text[] := '{}'; h record; b record; o record; wd int := extract(isodow from d);
+begin
+  select * into h from public.business_hours where weekday = wd;
+  if h is null or not h.is_open then
+    w := array_append(w, 'A barbearia está fechada neste dia.');
+  elsif s < public._local_ts(d, h.opens_at) or e > public._local_ts(d, h.closes_at) then
+    w := array_append(w, format('Fica fora do horário de funcionamento (%s–%s).', to_char(h.opens_at, 'HH24:MI'), to_char(h.closes_at, 'HH24:MI')));
+  end if;
+  for b in select * from public.breaks where weekday = wd loop
+    if s < public._local_ts(d, b.ends_at) and public._local_ts(d, b.starts_at) < e then
+      w := array_append(w, format('Coincide com a pausa %s(%s–%s).', case when b.label <> '' then '"' || b.label || '" ' else '' end, to_char(b.starts_at, 'HH24:MI'), to_char(b.ends_at, 'HH24:MI')));
+    end if;
+  end loop;
+  select reason into o from public.time_off where starts_at < e and ends_at > s and (staff_id is null or staff_id = p_staff) limit 1;
+  if found then w := array_append(w, ('Coincide com uma indisponibilidade' || case when o.reason <> '' then ' (' || o.reason || ')' else '' end || '.')); end if;
+  if e <= now() then w := array_append(w, 'Este horário já passou.'); end if;
+  return w;
+end $$;
+
+create or replace function public._cal_conflict(p_staff bigint, s timestamptz, e timestamptz, ignore_id bigint) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select public._err(409, 'conflict', format('Sobrepõe-se à marcação de %s (%s–%s). Escolhe outra hora ou outro profissional.',
+    customer_name, public._hm(starts_at), public._hm(ends_at)))
+  from public.bookings
+  where staff_id = p_staff and status in ('pending','confirmed') and starts_at < e and ends_at > s
+    and (ignore_id is null or id <> ignore_id)
+  order by starts_at limit 1;
+$$;
+
+create or replace function public.admin_calendar(p_date date) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare d0 timestamptz; d1 timestamptz; wd int; h record; res jsonb;
+begin
+  if not public.is_admin() then return public._err(403, 'forbidden', 'Sem permissão.'); end if;
+  d0 := public._local_ts(p_date, '00:00'); d1 := public._local_ts(p_date + 1, '00:00');
+  wd := extract(isodow from p_date);
+  select * into h from public.business_hours where weekday = wd;
+  select jsonb_build_object(
+    'date', p_date, 'today', public._today(), 'now', public._hm(now()), 'weekday', wd,
+    'open', coalesce(h.is_open, false),
+    'opens', coalesce(to_char(h.opens_at, 'HH24:MI'), '09:00'), 'closes', coalesce(to_char(h.closes_at, 'HH24:MI'), '19:00'),
+    'step', greatest(5, least(60, coalesce(nullif(public._setting_int('slot_step_min'), 0), 15))),
+    'breaks', coalesce((select jsonb_agg(jsonb_build_object('start', to_char(starts_at, 'HH24:MI'), 'end', to_char(ends_at, 'HH24:MI'), 'label', label) order by starts_at)
+                        from public.breaks where weekday = wd), '[]'),
+    'timeOff', coalesce((select jsonb_agg(jsonb_build_object('staffId', staff_id,
+                          'start', public._hm(greatest(starts_at, d0)),
+                          'end', case when ends_at >= d1 then '24:00' else public._hm(ends_at) end,
+                          'reason', reason) order by starts_at)
+                        from public.time_off where starts_at < d1 and ends_at > d0), '[]'),
+    'staff', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'active', s.is_active) order by s.sort_order, s.id)
+                       from public.staff s
+                       where s.is_active or exists (select 1 from public.bookings b where b.staff_id = s.id and b.starts_at < d1 and b.ends_at > d0)), '[]'),
+    'bookings', coalesce((select jsonb_agg(jsonb_build_object(
+        'id', b.id, 'reference', b.reference, 'staffId', b.staff_id,
+        'start', case when b.starts_at < d0 then '00:00' else public._hm(b.starts_at) end,
+        'end', case when b.ends_at > d1 then '24:00' else public._hm(b.ends_at) end,
+        'status', b.status,
+        'statusLabel', ('{"pending":"Pendente","confirmed":"Confirmada","cancelled":"Cancelada","completed":"Concluída"}'::jsonb)->>b.status,
+        'customerName', b.customer_name, 'customerPhone', b.customer_phone,
+        'customerNotes', coalesce(b.customer_notes, ''), 'adminNotes', coalesce(b.admin_notes, ''),
+        'duration', b.total_duration_min, 'durationLabel', public._fmt_duration(b.total_duration_min),
+        'priceLabel', public._fmt_price(b.total_price_cents),
+        'services', coalesce((select jsonb_agg(bs.service_name order by bs.position, bs.id) from public.booking_services bs where bs.booking_id = b.id), '[]'),
+        'source', b.source) order by b.starts_at, b.id)
+      from public.bookings b where b.starts_at < d1 and b.ends_at > d0), '[]'),
+    'services', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'duration', s.duration_min,
+        'priceLabel', public._fmt_price(s.price_cents, s.price_from),
+        'staffIds', coalesce((select jsonb_agg(ss.staff_id) from public.staff_services ss where ss.service_id = s.id), '[]')) order by s.sort_order, s.id)
+      from public.services s where s.is_active), '[]')
+  ) into res;
+  return res;
+end $$;
+
+create or replace function public.admin_move_booking(p_id bigint, p_date date, p_time text, p_staff bigint, p_force boolean default false) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare b record; s timestamptz; e timestamptz; svc bigint[]; w text[]; c jsonb;
+begin
+  if not public.is_admin() then return public._err(403, 'forbidden', 'Sem permissão.'); end if;
+  if p_date is null or coalesce(p_time, '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' then
+    return public._err(422, 'validation', 'Indica um dia e uma hora válidos.');
+  end if;
+  select * into b from public.bookings where id = p_id for update;
+  if b is null then return public._err(404, 'not_found', 'Marcação não encontrada.'); end if;
+  if b.status not in ('pending','confirmed') then return public._err(422, 'validation', 'Só é possível mudar marcações pendentes ou confirmadas.'); end if;
+  if not exists (select 1 from public.staff where id = p_staff and is_active) then return public._err(422, 'validation', 'Escolhe um profissional ativo.'); end if;
+  select coalesce(array_agg(service_id), '{}') into svc from public.booking_services where booking_id = p_id and service_id is not null;
+  if cardinality(svc) > 0 and cardinality(public._eligible_staff(svc, p_staff)) = 0 then
+    return public._err(422, 'validation', 'Este profissional não faz todos os serviços desta marcação.');
+  end if;
+  s := public._local_ts(p_date, p_time::time); e := s + make_interval(mins => b.total_duration_min);
+  c := public._cal_conflict(p_staff, s, e, p_id);
+  if c is not null then return c; end if;
+  w := public._cal_warnings(p_date, s, e, p_staff);
+  if cardinality(w) > 0 and not coalesce(p_force, false) then return jsonb_build_object('_status', 202, 'warnings', to_jsonb(w)); end if;
+  begin
+    update public.bookings set staff_id = p_staff, starts_at = s, ends_at = e, updated_at = now() where id = p_id;
+  exception when exclusion_violation then
+    return public._err(409, 'conflict', 'Este horário acabou de ficar ocupado. Escolhe outra hora.');
+  end;
+  return jsonb_build_object('_status', 200, 'warnings', '[]'::jsonb, 'booking', jsonb_build_object('id', p_id));
+end $$;
+
+create or replace function public.admin_walk_in(p jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions as $$
+declare ids bigint[]; svcs public.services[]; sv public.services; errs jsonb := '{}';
+  name_ text := regexp_replace(trim(regexp_replace(coalesce(p->>'name', ''), '[\x00-\x1F\x7F]', '', 'g')), '\s+', ' ', 'g');
+  phone_raw text := trim(coalesce(p->>'phone', '')); phone_ text;
+  notes_ text := trim(regexp_replace(coalesce(p->>'notes', ''), '[\x00-\x09\x0B-\x1F\x7F]', '', 'g'));
+  d date; tm text := p->>'time'; staff_ bigint; s timestamptz; e timestamptz; dur int; price int; w text[]; c jsonb;
+  ref text; new_id bigint; alphabet text := 'ACDEFHJKLMNPQRTUVWXY34679'; i int;
+begin
+  if not public.is_admin() then return public._err(403, 'forbidden', 'Sem permissão.'); end if;
+  begin
+    select array_agg(x::bigint) into ids from jsonb_array_elements_text(coalesce(p->'services', '[]')) x where x ~ '^[0-9]{1,12}$';
+    select array_agg(r) into svcs from public._resolve_services(coalesce(ids, '{}')) r;
+  exception when sqlstate 'P0001' then
+    return public._validation_from(sqlerrm);
+  end;
+  if char_length(name_) < 2 or char_length(name_) > 80 then errs := errs || '{"name":"Indica o nome do cliente (2 a 80 caracteres)."}'; end if;
+  phone_ := regexp_replace(phone_raw, '[\s\-\.\(\)]', '', 'g');
+  if phone_ like '00%' then phone_ := '+' || substr(phone_, 3); end if;
+  if phone_raw <> '' and not (phone_ ~ '^(\+351)?[239][0-9]{8}$' or phone_ ~ '^\+[1-9][0-9]{7,14}$') then
+    errs := errs || '{"phone":"Confirma o número (ex.: 912 345 678) ou deixa em branco."}';
+  end if;
+  if char_length(notes_) > 500 then errs := errs || '{"notes":"A nota pode ter até 500 caracteres."}'; end if;
+  if coalesce(p->>'staff_id', '') !~ '^[0-9]{1,12}$' then errs := errs || '{"staff_id":"Escolhe o profissional."}'; else staff_ := (p->>'staff_id')::bigint; end if;
+  d := case when coalesce(p->>'date', '') ~ '^\d{4}-\d{2}-\d{2}$' then (p->>'date')::date end;
+  if d is null or coalesce(tm, '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' then errs := errs || '{"time":"Indica um dia e uma hora válidos."}'; end if;
+  if errs <> '{}' then
+    return public._err(422, 'validation', (select string_agg(value, ' ') from jsonb_each_text(errs)), errs);
+  end if;
+  if not exists (select 1 from public.staff where id = staff_ and is_active) then return public._err(422, 'validation', 'Escolhe um profissional ativo.'); end if;
+  select array_agg(x.id) into ids from unnest(svcs) x;
+  if cardinality(public._eligible_staff(ids, staff_)) = 0 then
+    return public._err(422, 'validation', 'Este profissional não faz todos os serviços desta marcação.');
+  end if;
+  select sum(x.duration_min), sum(x.price_cents) into dur, price from unnest(svcs) x;
+  s := public._local_ts(d, tm::time); e := s + make_interval(mins => dur);
+  c := public._cal_conflict(staff_, s, e, null);
+  if c is not null then return c; end if;
+  w := public._cal_warnings(d, s, e, staff_);
+  if cardinality(w) > 0 and not coalesce((p->>'force') = '1', false) then return jsonb_build_object('_status', 202, 'warnings', to_jsonb(w)); end if;
+  loop
+    ref := '';
+    for i in 1..6 loop ref := ref || substr(alphabet, 1 + floor(random() * length(alphabet))::int, 1); end loop;
+    exit when not exists (select 1 from public.bookings where reference = ref);
+  end loop;
+  begin
+    insert into public.bookings (reference, staff_id, customer_name, customer_phone, admin_notes,
+      starts_at, ends_at, total_duration_min, total_price_cents, status, manage_token_hash, source)
+    values (ref, staff_, name_, case when phone_raw = '' then '-' else phone_ end, nullif(notes_, ''), s, e, dur, price, 'confirmed',
+      encode(extensions.digest(encode(extensions.gen_random_bytes(24), 'hex'), 'sha256'), 'hex'), 'encaixe')
+    returning id into new_id;
+  exception when exclusion_violation or unique_violation then
+    return public._err(409, 'conflict', 'Este horário acabou de ficar ocupado. Escolhe outra hora.');
+  end;
+  i := 0;
+  foreach sv in array svcs loop
+    insert into public.booking_services (booking_id, service_id, service_name, duration_min, price_cents, position)
+    values (new_id, sv.id, sv.name, sv.duration_min, sv.price_cents, i);
+    i := i + 1;
+  end loop;
+  return jsonb_build_object('_status', 201, 'warnings', '[]'::jsonb, 'booking', jsonb_build_object('id', new_id));
+end $$;
+
+-- -----------------------------------------------------------------------------
 -- Permissões das funções: por omissão o Postgres deixa qualquer um executar.
 -- Fecha tudo e abre só o necessário.
 -- -----------------------------------------------------------------------------
@@ -707,7 +882,8 @@ begin
              'is_admin','_setting','_setting_int','_setting_bool','_today','_local_ts','_fmt_price','_fmt_duration',
              '_pt_long_date','_resolve_services','_eligible_staff','_slots','_context','_err','_validation_from',
              '_booking_json','site_info','next_slots','booking_config','booking_days','booking_slots','_too_many',
-             '_hit','_client_ip','create_booking','get_booking','cancel_booking','admin_change_status','_maintenance')
+             '_hit','_client_ip','create_booking','get_booking','cancel_booking','admin_change_status','_maintenance',
+             '_hm','_cal_warnings','_cal_conflict','admin_calendar','admin_move_booking','admin_walk_in')
   loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
   end loop;
@@ -723,6 +899,9 @@ grant execute on function public.get_booking(text, text) to anon, authenticated;
 grant execute on function public.cancel_booking(text, text) to anon, authenticated;
 grant execute on function public.is_admin() to authenticated;
 grant execute on function public.admin_change_status(bigint, text) to authenticated;
+grant execute on function public.admin_calendar(date) to authenticated;
+grant execute on function public.admin_move_booking(bigint, date, text, bigint, boolean) to authenticated;
+grant execute on function public.admin_walk_in(jsonb) to authenticated;
 
 -- Tarefas diárias (pg_cron): anonimização e limpeza às 04:00 UTC.
 create extension if not exists pg_cron;

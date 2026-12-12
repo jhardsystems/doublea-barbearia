@@ -217,7 +217,7 @@ final class BookingService
         return $best;
     }
 
-    private function newReference(): string
+    public function newReference(): string
     {
         $alphabet = self::REF_ALPHABET;
         for ($attempt = 0; $attempt < 10; $attempt++) {

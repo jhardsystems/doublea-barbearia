@@ -306,6 +306,22 @@ html { scrollbar-color: var(--gold) var(--bg-2); }
 .strip__stamp { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.5rem; padding: 0.4rem 0.15rem 0.5rem; font-family: var(--f-display); font-weight: 700; font-size: clamp(0.62rem, 0.5rem + 0.5vw, 0.82rem); line-height: 1.2; letter-spacing: 0.04em; color: #3b352b; }
 .strip__stamp span { color: #7a6f5c; }
 /* Sequência da cabine (estados postos pelo JS; sem JS tudo fica revelado) */
+/* Enquadramento: a cabeça de cada foto (--fx, --fy = centro da cabeça na foto) fica no centro da moldura.
+   As fotos são verticais (464 x 832); --zm aproxima o suficiente para não sobrar fundo vazio. */
+.strip__frame--corte-1 { --fx: 0.46; --fy: 0.57; --zm: 1.087; }
+.strip__frame--corte-2 { --fx: 0.53; --fy: 0.48; --zm: 1.064; }
+.strip__frame--corte-3 { --fx: 0.43; --fy: 0.50; --zm: 1.163; }
+.strip__frame--corte-4 { --fx: 0.62; --fy: 0.54; --zm: 1.316; }
+@supports (width: 1cqw) {
+  .strip__frame[class*="strip__frame--"] { container-type: size; --ratio: 1.7931; --z: var(--zm, 1); }
+  .strip__frame[class*="strip__frame--"] .strip__photo { position: absolute; inset: 0; }
+  .strip__frame[class*="strip__frame--"] .strip__photo img {
+    position: absolute; max-width: none; height: auto; object-fit: fill;
+    width: calc(100cqw * var(--z));
+    left: calc(50cqw - var(--fx) * var(--z) * 100cqw);
+    top: calc(50cqh - var(--fy) * var(--ratio) * var(--z) * 100cqw);
+  }
+}
 .strip__frame[data-state="blank"] img { opacity: 0; }
 .strip__frame[data-state="count"] img { opacity: 0; }
 .strip__frame[data-state="count"] .strip__count::before { content: attr(data-n); animation: tick 300ms var(--ease); }
@@ -357,6 +373,7 @@ html { scrollbar-color: var(--gold) var(--bg-2); }
   .booth__next { padding-top: 0; }
   .strip { justify-self: stretch; margin-top: 2.25rem; padding: 6px 0 6px 6px; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; transform: rotate(-1.2deg); transform-origin: 50% 50%; }
   .strip__frame { aspect-ratio: 16 / 10; }
+  .strip__frame[class*="strip__frame--"] { --z: 1; } /* molduras largas: só centra na vertical, sem zoom */
   .strip__stamp { writing-mode: vertical-rl; transform: rotate(180deg); flex-wrap: nowrap; padding: 0.4rem 0.45rem; }
   .strip__count { font-size: clamp(3rem, 4vw, 4.5rem); }
 }

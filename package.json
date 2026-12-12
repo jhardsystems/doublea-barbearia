@@ -9,7 +9,7 @@
     "install-db": "node tools/php.mjs bin/install.php --demo",
     "reset-db": "node tools/php.mjs bin/install.php --reset --demo",
     "dev-admin": "node tools/dev-admin.mjs",
-    "lint": "node tools/php.mjs tools/lint.php && node --check public/assets/js/site.js && node --check public/assets/js/booking.js && node --check public/assets/js/admin.js && node --check public/assets/js/head.js",
+    "lint": "node tools/php.mjs tools/lint.php && node --check public/assets/js/site.js && node --check public/assets/js/booking.js && node --check public/assets/js/admin.js && node --check public/assets/js/head.js && node --check public/assets/js/calendar.js",
     "test": "node tools/php.mjs tests/run.php",
     "test:http": "node tests/http.mjs http://localhost:8080",
     "images": "node tools/build-images.mjs",

@@ -5,7 +5,7 @@
 // As páginas públicas são geradas com as views PHP (php-wasm) a partir de
 // supabase/schema.sql + seed.sql. A marcação online corre no navegador do
 // visitante (PGlite, Postgres em WebAssembly): as marcações ficam só nesse
-// navegador e não chegam à barbearia. Não há painel nesta versão.
+// navegador e não chegam à barbearia. O painel (painel.html) também só usa esses dados locais.
 // A versão HostGator (PHP + MySQL) não usa nada desta pasta.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -29,7 +29,9 @@ do $$ begin create role anon; exception when duplicate_object then null; end $$;
 do $$ begin create role authenticated; exception when duplicate_object then null; end $$;
 `;
 const schema = fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8').split('-- Tarefas diárias (pg_cron)')[0];
-const demoSql = STUBS + schema + '\n' + fs.readFileSync(path.join(ROOT, 'supabase', 'seed.sql'), 'utf8');
+// Na demonstração, quem abre o painel neste navegador é "administrador" dos seus próprios dados locais.
+const DEMO_ADMIN = `\ncreate or replace function public.is_admin() returns boolean language sql stable as $$ select true $$;\n`;
+const demoSql = STUBS + schema + DEMO_ADMIN + '\n' + fs.readFileSync(path.join(ROOT, 'supabase', 'seed.sql'), 'utf8');
 const demoVersion = createHash('sha256').update(demoSql).digest('hex').slice(0, 12);
 
 const db = new PGlite({ extensions: { pgcrypto, btree_gist } });
@@ -53,7 +55,7 @@ if (r.status !== 0) process.exit(r.status || 1);
 // 2) Ficheiros estáticos
 fs.cpSync(path.join(ROOT, 'public', 'assets'), path.join(OUT, 'assets'), { recursive: true });
 fs.copyFileSync(path.join(ROOT, 'public', 'favicon.svg'), path.join(OUT, 'favicon.svg'));
-fs.writeFileSync(path.join(OUT, 'robots.txt'), `User-agent: *\nDisallow: ${BASE}/marcacao\n\nSitemap: ${SITE_URL}${BASE}/sitemap.xml\n`);
+fs.writeFileSync(path.join(OUT, 'robots.txt'), `User-agent: *\nDisallow: ${BASE}/marcacao\nDisallow: ${BASE}/painel\n\nSitemap: ${SITE_URL}${BASE}/sitemap.xml\n`);
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
 
 // 3) Motor da demonstração: PGlite (Apache-2.0) + SQL + adaptador
@@ -94,5 +96,9 @@ for (const f of fs.readdirSync(OUT).filter((x) => x.endsWith('.html'))) {
   html = html.slice(0, i) + tags + html.slice(i);
   fs.writeFileSync(file, html);
 }
+
+// 6) Painel de demonstração: calendário (horas x profissionais) sobre a base de dados do navegador
+fs.copyFileSync(path.join(ROOT, 'pages-build', 'painel-demo.js'), path.join(OUT, 'assets', 'js', 'painel-demo.js'));
+fs.writeFileSync(path.join(OUT, 'painel.html'), fs.readFileSync(path.join(ROOT, 'pages-build', 'painel.html'), 'utf8').replaceAll('{{BASE}}', BASE).replaceAll('{{V}}', v));
 
 console.log(`Pronto: ${OUT} (base ${BASE}, demo ${demoVersion})`);

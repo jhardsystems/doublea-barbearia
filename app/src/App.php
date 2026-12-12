@@ -16,6 +16,7 @@ final class App
     public readonly RateLimiter $limiter;
     public readonly BookingService $bookings;
     public readonly Auth $auth;
+    public readonly Calendar $calendar;
 
     public function __construct(?Database $db = null)
     {
@@ -25,6 +26,7 @@ final class App
         $this->limiter = new RateLimiter($this->db);
         $this->bookings = new BookingService($this->db, $this->settings, $this->availability, $this->limiter);
         $this->auth = new Auth($this->db, $this->limiter);
+        $this->calendar = new Calendar($this->db, $this->settings, $this->availability, $this->bookings);
     }
 
     /** @return list<array{0:string,1:string,2:array{0:class-string,1:string}}> */
@@ -52,6 +54,11 @@ final class App
             ['POST', '/admin/entrar', [$a, 'login']],
             ['POST', '/admin/sair', [$a, 'logout']],
             ['GET', '/admin', [$a, 'agenda']],
+            ['GET', '/admin/calendario', [$a, 'calendar']],
+            ['GET', '/admin/api/calendario', [$a, 'calendarDay']],
+            ['POST', '/admin/api/marcacoes/(?<id>\d+)/mover', [$a, 'calendarMove']],
+            ['POST', '/admin/api/marcacoes/(?<id>\d+)/estado', [$a, 'calendarStatus']],
+            ['POST', '/admin/api/encaixe', [$a, 'calendarWalkIn']],
             ['GET', '/admin/marcacoes/(?<id>\d+)', [$a, 'bookingShow']],
             ['POST', '/admin/marcacoes/(?<id>\d+)/estado', [$a, 'bookingStatus']],
             ['POST', '/admin/marcacoes/(?<id>\d+)/notas', [$a, 'bookingNotes']],

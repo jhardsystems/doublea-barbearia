@@ -10,6 +10,8 @@ use DoubleA\Csrf;
 use DoubleA\HttpException;
 use DoubleA\Session;
 use DoubleA\Settings;
+use DoubleA\SlotUnavailableException;
+use DoubleA\ValidationException;
 use DoubleA\Validator;
 
 /** Painel administrativo. Todas as ações exigem sessão de administrador; todos os POST exigem token CSRF. */
@@ -155,6 +157,95 @@ final class AdminController extends Controller
                 'today' => $today,
             ]);
         });
+    }
+
+    // ---------------- Calendário (grelha hora x profissional) ----------------
+
+    public function calendar(): void
+    {
+        $this->protect(function () {
+            $date = $this->query('dia', Clock::todayLocal());
+            $this->page('calendar', [
+                'title' => 'Calendário',
+                'nav' => 'calendario',
+                'date' => Clock::isValidDate($date) ? $date : Clock::todayLocal(),
+            ]);
+        });
+    }
+
+    /** Pedidos JSON do calendário: sessão + CSRF obrigatórios; erros em JSON em vez de redirecionar. */
+    private function api(callable $fn, bool $isPost): void
+    {
+        $this->admin = $this->app->auth->current();
+        if ($this->admin === null) {
+            $this->json(['error' => 'unauthorized', 'message' => 'A sessão terminou. Recarrega a página e entra novamente.'], 401);
+            return;
+        }
+        $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['_csrf'] ?? null);
+        if ($isPost && !Csrf::check(is_string($token) ? $token : null)) {
+            $this->json(['error' => 'csrf', 'message' => 'A página expirou. Recarrega e tenta novamente.'], 419);
+            return;
+        }
+        try {
+            $fn();
+        } catch (ValidationException $e) {
+            $this->json(['error' => 'validation', 'message' => $e->errors !== [] ? implode(' ', $e->errors) : $e->getMessage(), 'errors' => $e->errors], 422);
+        } catch (SlotUnavailableException $e) {
+            $this->json(['error' => 'conflict', 'message' => $e->getMessage()], 409);
+        }
+    }
+
+    public function calendarDay(): void
+    {
+        $this->api(function () {
+            $date = $this->query('dia', Clock::todayLocal());
+            if (!Clock::isValidDate($date)) {
+                throw new ValidationException(['dia' => 'Data inválida.']);
+            }
+            $this->json($this->app->calendar->day($date));
+        }, false);
+    }
+
+    /** @param array<string,string> $p */
+    public function calendarMove(array $p): void
+    {
+        $this->api(function () use ($p) {
+            $staff = $this->post('staff_id');
+            if (!ctype_digit($staff)) {
+                throw new ValidationException(['staff_id' => 'Escolhe o profissional.']);
+            }
+            $res = $this->app->calendar->move((int) $p['id'], $this->post('date'), $this->post('time'), (int) $staff, $this->post('force') === '1');
+            $this->json($res, $res['warnings'] !== [] ? 202 : 200);
+        }, true);
+    }
+
+    /** @param array<string,string> $p */
+    public function calendarStatus(array $p): void
+    {
+        $this->api(function () use ($p) {
+            $err = $this->app->bookings->changeStatus((int) $p['id'], $this->post('status'));
+            if ($err !== null) {
+                throw new ValidationException(['status' => $err]);
+            }
+            $this->json(['ok' => true]);
+        }, true);
+    }
+
+    public function calendarWalkIn(): void
+    {
+        $this->api(function () {
+            $in = [
+                'services' => is_array($_POST['services'] ?? null) ? $_POST['services'] : [],
+                'staff_id' => $this->post('staff_id'),
+                'date' => $this->post('date'),
+                'time' => $this->post('time'),
+                'name' => $this->post('name'),
+                'phone' => $this->post('phone'),
+                'notes' => $this->post('notes'),
+            ];
+            $res = $this->app->calendar->walkIn($in, $this->post('force') === '1');
+            $this->json($res, $res['warnings'] !== [] ? 202 : 201);
+        }, true);
     }
 
     /** @param array<string,string> $p */

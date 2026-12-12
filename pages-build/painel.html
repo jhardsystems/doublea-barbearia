@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Calendário | Painel DoubleA (demonstração)</title>
+  <link rel="icon" href="{{BASE}}/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="{{BASE}}/assets/css/admin.css?v={{V}}">
+  <script src="{{BASE}}/assets/js/pages-config.js?v={{V}}"></script>
+  <script src="{{BASE}}/assets/js/painel-demo.js?v={{V}}" defer></script>
+  <script src="{{BASE}}/assets/js/calendar.js?v={{V}}" defer></script>
+</head>
+<body class="admin">
+  <a class="skip-link" href="#conteudo">Saltar para o conteúdo</a>
+  <div class="a-demo-bar" role="note">Demonstração: o painel usa as marcações feitas neste navegador. Nada é enviado à barbearia.</div>
+  <header class="a-header">
+    <a class="a-brand" href="{{BASE}}/painel"><span>Painel DoubleA</span></a>
+    <nav aria-label="Painel" class="a-demo-nav">
+      <a href="{{BASE}}/painel" aria-current="page">Calendário</a>
+      <a href="{{BASE}}/marcar">Fazer uma marcação</a>
+      <a href="{{BASE}}/">Ver o site</a>
+    </nav>
+  </header>
+  <main id="conteudo" class="a-main" tabindex="-1">
+    <div class="a-page-head"><h1>Calendário</h1></div>
+    <section class="cal" data-cal aria-label="Agenda do dia">
+      <noscript><p class="a-alert a-alert--warning">O calendário precisa de JavaScript.</p></noscript>
+    </section>
+  </main>
+</body>
+</html>
