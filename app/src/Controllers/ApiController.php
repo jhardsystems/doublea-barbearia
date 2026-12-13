@@ -170,7 +170,7 @@ final class ApiController extends Controller
         try {
             $services = $this->app->availability->resolveServices($ids);
         } catch (ValidationException $e) {
-            $this->json(['error' => 'validation', 'message' => reset($e->errors) ?: $e->getMessage()], 422);
+            $this->json(['error' => 'validation', 'message' => (array_values($e->errors)[0] ?? $e->getMessage())], 422);
             return null;
         }
         $staffParam = $this->query('staff', 'any');
