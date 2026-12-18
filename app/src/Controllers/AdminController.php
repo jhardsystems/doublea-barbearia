@@ -11,6 +11,7 @@ use DoubleA\HttpException;
 use DoubleA\Session;
 use DoubleA\Settings;
 use DoubleA\SlotUnavailableException;
+use DoubleA\TimeOff;
 use DoubleA\ValidationException;
 use DoubleA\Validator;
 
@@ -617,36 +618,38 @@ final class AdminController extends Controller
         $this->protect(function () {
             $staff = $this->post('staff_id');
             $staffId = ctype_digit($staff) ? (int) $staff : null;
-            $allDay = isset($_POST['all_day']);
+            $mode = $this->post('mode', isset($_POST['all_day']) ? 'full' : 'range');
             $sd = $this->post('start_date');
             $ed = $this->post('end_date', $sd);
-            $st = $allDay ? '00:00' : $this->post('start_time');
-            $et = $allDay ? '00:00' : $this->post('end_time');
-            $start = Clock::parseLocal($sd, $st);
-            $end = $allDay ? (Clock::isValidDate($ed) ? Clock::localDayStart($ed)->modify('+1 day') : null) : Clock::parseLocal($ed, $et);
+            $periods = TimeOff::periods($mode, $sd, $ed, $this->post('start_time'), $this->post('end_time'), isset($_POST['until_close']));
             $reason = Validator::cleanText($this->post('reason'));
-            if ($start === null || $end === null || $end <= $start || mb_strlen($reason) > 160) {
-                $this->back('admin/indisponibilidades', 'error', 'Indisponibilidade não adicionada: confirma as datas e horas (o fim tem de ser depois do início).');
+            if ($periods === null || mb_strlen($reason) > 160) {
+                $this->back('admin/indisponibilidades', 'error', 'Indisponibilidade não adicionada: confirma as datas e horas (o fim tem de ser depois do início, até ' . TimeOff::MAX_DAYS . ' dias).');
                 return;
             }
             if ($staffId !== null && $this->app->db->value('SELECT 1 FROM staff WHERE id = ?', [$staffId]) === null) {
                 $this->back('admin/indisponibilidades', 'error', 'Profissional inválido.');
                 return;
             }
-            $this->app->db->insert('time_off', [
-                'staff_id' => $staffId,
-                'starts_at' => Clock::toDb($start),
-                'ends_at' => Clock::toDb($end),
-                'reason' => $reason,
-                'created_at' => Clock::nowDb(),
-            ]);
-            $conflicts = (int) $this->app->db->value(
-                "SELECT COUNT(*) FROM bookings WHERE status IN ('pending','confirmed') AND starts_at < ? AND ends_at > ?" . ($staffId !== null ? ' AND staff_id = ?' : ''),
-                array_merge([Clock::toDb($end), Clock::toDb($start)], $staffId !== null ? [$staffId] : [])
-            );
-            $msg = 'Indisponibilidade registada. Esse período deixa de aparecer para marcação.';
+            $conflicts = 0;
+            foreach ($periods as [$start, $end]) {
+                $this->app->db->insert('time_off', [
+                    'staff_id' => $staffId,
+                    'starts_at' => Clock::toDb($start),
+                    'ends_at' => Clock::toDb($end),
+                    'reason' => $reason,
+                    'created_at' => Clock::nowDb(),
+                ]);
+                $conflicts += (int) $this->app->db->value(
+                    "SELECT COUNT(*) FROM bookings WHERE status IN ('pending','confirmed','completed') AND starts_at < ? AND ends_at > ?" . ($staffId !== null ? ' AND staff_id = ?' : ''),
+                    array_merge([Clock::toDb($end), Clock::toDb($start)], $staffId !== null ? [$staffId] : [])
+                );
+            }
+            $msg = count($periods) > 1
+                ? sprintf('%d pausas registadas (uma por dia). Esses horários deixam de aparecer para marcação.', count($periods))
+                : 'Indisponibilidade registada. Esse período deixa de aparecer para marcação.';
             if ($conflicts > 0) {
-                $msg .= sprintf(' Atenção: já existem %d marcação(ões) ativas nesse período — contacta os clientes e cancela-as na agenda, se necessário.', $conflicts);
+                $msg .= sprintf(' Atenção: já existem %d marcação(ões) nesse período — contacta os clientes e cancela-as na agenda, se necessário.', $conflicts);
             }
             $this->back('admin/indisponibilidades', $conflicts > 0 ? 'warning' : 'success', $msg);
         }, true);

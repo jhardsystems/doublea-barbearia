@@ -20,6 +20,7 @@ use DoubleA\Env;
 use DoubleA\Schema;
 use DoubleA\Settings;
 use DoubleA\SlotUnavailableException;
+use DoubleA\TimeOff;
 use DoubleA\ValidationException;
 use DoubleA\Validator;
 
@@ -202,6 +203,22 @@ check(!in_array('10:00', $times($av->slotsForRange($TUE, $TUE, 30, [$s2])[$TUE])
 check(!in_array('10:15', $times($av->slotsForRange($TUE, $TUE, 30, [$s2])[$TUE]), true), 'concluída: 10:15 sobrepõe-se e fica ocupada');
 eq(throws(fn () => $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => (string) $s2, 'time' => '10:00', 'phone' => '913 000 011']), '10.0.0.11')), SlotUnavailableException::class, 'não se marca por cima de uma marcação concluída');
 check(is_string($bk->changeStatus((int) $r2['booking']['id'], 'inexistente')), 'estado desconhecido recusado');
+
+section('Pausa nas mesmas horas em vários dias');
+$pp = TimeOff::periods('daily', '2026-12-31', '2027-01-02', '18:00', '', true);
+eq(count($pp ?? []), 3, '31/12 a 02/01: três pausas, uma por dia');
+eq(array_map(static fn ($p) => $p[0]->format('Y-m-d H:i') . '>' . $p[1]->format('Y-m-d H:i'), $pp ?? []), ['2026-12-31 18:00>2027-01-01 00:00', '2027-01-01 18:00>2027-01-02 00:00', '2027-01-02 18:00>2027-01-03 00:00'], 'cada pausa vai das 18:00 até ao fim desse dia');
+eq(count(TimeOff::periods('daily', '2026-12-01', '2026-12-02', '13:00', '14:30', false) ?? []), 2, 'pausa das 13:00 às 14:30 em dois dias');
+eq(TimeOff::periods('daily', '2026-12-01', '2026-12-02', '15:00', '14:00', false), null, 'fim antes do início recusado');
+eq(TimeOff::periods('daily', '2026-12-05', '2026-12-01', '18:00', '', true), null, 'último dia antes do primeiro recusado');
+eq(count(TimeOff::periods('full', '2026-12-01', '2026-12-03', '', '', false) ?? []), 1, 'dias completos: um só período');
+eq(count(TimeOff::periods('range', '2026-12-01', '2026-12-03', '18:00', '10:00', false) ?? []), 1, 'período seguido: um só período');
+$FRI = '2026-12-04';
+foreach (TimeOff::periods('daily', $FRI, $FRI, '17:00', '', true) as [$ps, $pe]) {
+    $db->insert('time_off', ['staff_id' => null, 'starts_at' => Clock::toDb($ps), 'ends_at' => Clock::toDb($pe), 'reason' => 'Fecha mais cedo', 'created_at' => $now]);
+}
+$fri = $times($av->slotsForRange($FRI, $FRI, 30, [$s1, $s2])[$FRI]);
+check(in_array('16:30', $fri, true) && !in_array('16:45', $fri, true) && !in_array('17:00', $fri, true) && !in_array('18:00', $fri, true), 'a partir das 17:00 não há horários; 16:30 (termina às 17:00) continua');
 
 section('Indisponibilidades');
 $db->insert('time_off', ['staff_id' => $s1, 'starts_at' => Clock::toDb(Clock::parseLocal($TUE, '15:00')), 'ends_at' => Clock::toDb(Clock::parseLocal($TUE, '17:00')), 'reason' => 'Formação', 'created_at' => $now]);
