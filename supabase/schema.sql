@@ -308,7 +308,7 @@ begin
           foreach sid in array staff_ids loop
             if not exists (select 1 from public.time_off o where o.staff_id = sid and t < o.ends_at and o.starts_at < t_end)
                and not exists (select 1 from public.bookings bk where bk.staff_id = sid
-                               and bk.status in ('pending','confirmed')
+                               and bk.status in ('pending','confirmed','completed')
                                and (ignore_id is null or bk.id <> ignore_id)
                                and t < bk.ends_at + buf and bk.starts_at < t_end + buf)
             then
@@ -729,7 +729,7 @@ language sql stable security definer set search_path = public as $$
   select public._err(409, 'conflict', format('Sobrepõe-se à marcação de %s (%s–%s). Escolhe outra hora ou outro profissional.',
     customer_name, public._hm(starts_at), public._hm(ends_at)))
   from public.bookings
-  where staff_id = p_staff and status in ('pending','confirmed') and starts_at < e and ends_at > s
+  where staff_id = p_staff and status in ('pending','confirmed','completed') and starts_at < e and ends_at > s
     and (ignore_id is null or id <> ignore_id)
   order by starts_at limit 1;
 $$;

@@ -13,7 +13,7 @@ namespace DoubleA;
  */
 final class Calendar
 {
-    private const ACTIVE = "('pending','confirmed')";
+    private const ACTIVE = "('pending','confirmed','completed')";
 
     public function __construct(
         private Database $db,

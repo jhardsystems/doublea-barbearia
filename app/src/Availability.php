@@ -17,7 +17,8 @@ use DateTimeImmutable;
  */
 final class Availability
 {
-    public const BLOCKING_STATUSES = ['pending', 'confirmed'];
+    /** Estados que ocupam o horário. "Concluída" também conta: o tempo foi (ou vai ser) usado. */
+    public const BLOCKING_STATUSES = ['pending', 'confirmed', 'completed'];
     public const MAX_SERVICES = 6;
 
     public function __construct(private Database $db, private Settings $settings)
@@ -129,11 +130,11 @@ final class Availability
         $rangeStart = Clock::toDb(Clock::localDayStart($fromDate)->modify('-1 day'));
         $rangeEnd = Clock::toDb(Clock::localDayStart($toDate)->modify('+2 days'));
 
-        // Marcações que ocupam tempo (pendentes e confirmadas)
+        // Marcações que ocupam tempo (pendentes, confirmadas e concluídas)
         $busy = [];
         $params = array_merge($staffIds, [$rangeEnd, $rangeStart]);
         $sql = 'SELECT id, staff_id, starts_at, ends_at FROM bookings
-                WHERE status IN (\'pending\', \'confirmed\') AND staff_id IN (' . $this->db->inClause($staffIds) . ')
+                WHERE status IN (\'pending\', \'confirmed\', \'completed\') AND staff_id IN (' . $this->db->inClause($staffIds) . ')
                 AND starts_at < ? AND ends_at > ?';
         foreach ($this->db->all($sql, $params) as $b) {
             if ($ignoreBookingId !== null && (int) $b['id'] === $ignoreBookingId) {

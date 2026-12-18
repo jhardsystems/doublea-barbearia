@@ -184,6 +184,9 @@ eq($bk->changeStatus((int) $r1['booking']['id'], 'cancelled'), null, 'cancelar p
 check(in_array('10:00', $times($av->slotsForRange($TUE, $TUE, 30, [$s1])[$TUE]), true), 'horário volta a estar livre');
 check(is_string($bk->changeStatus((int) $r1['booking']['id'], 'confirmed')), 'marcação cancelada não pode ser reativada');
 eq($bk->changeStatus((int) $r2['booking']['id'], 'completed'), null, 'confirmada -> concluída');
+check(!in_array('10:00', $times($av->slotsForRange($TUE, $TUE, 30, [$s2])[$TUE]), true), 'marcação concluída continua a ocupar o horário');
+check(!in_array('10:15', $times($av->slotsForRange($TUE, $TUE, 30, [$s2])[$TUE]), true), 'concluída: 10:15 sobrepõe-se e fica ocupada');
+eq(throws(fn () => $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => (string) $s2, 'time' => '10:00', 'phone' => '913 000 011']), '10.0.0.11')), SlotUnavailableException::class, 'não se marca por cima de uma marcação concluída');
 check(is_string($bk->changeStatus((int) $r2['booking']['id'], 'inexistente')), 'estado desconhecido recusado');
 
 section('Indisponibilidades');
