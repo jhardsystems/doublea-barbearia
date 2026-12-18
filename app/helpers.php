@@ -39,7 +39,13 @@ function absolute_url(string $path = '/'): string
 /** URL de um ficheiro estático com versão (para cache longa). */
 function asset(string $path): string
 {
-    $file = APP_ROOT . '/public/assets/' . ltrim($path, '/');
+    $rel = 'assets/' . ltrim($path, '/');
+    $file = APP_ROOT . '/public/' . $rel;
+    if (!is_file($file)) {
+        // Na HostGator a pasta pública fica fora de APP_ROOT: usa a raiz do site.
+        $docRoot = rtrim((string) ($_SERVER['DOCUMENT_ROOT'] ?? ''), '/');
+        $file = $docRoot . '/' . $rel;
+    }
     $v = is_file($file) ? substr(md5((string) filemtime($file)), 0, 8) : '0';
     return url('assets/' . ltrim($path, '/')) . '?v=' . $v;
 }
