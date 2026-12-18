@@ -538,9 +538,10 @@ begin
   phone_ := regexp_replace(phone_raw, '[\s\-\.\(\)]', '', 'g');
   if phone_ like '00%' then phone_ := '+' || substr(phone_, 3); end if;
   if phone_raw = '' then errs := errs || '{"phone":"Indica o teu número de telemóvel."}';
-  elsif not (phone_ ~ '^(\+351)?[239][0-9]{8}$' or phone_ ~ '^\+[1-9][0-9]{7,14}$') then
-    errs := errs || '{"phone":"Confirma o número: deve ter 9 dígitos (ex.: 912 345 678) ou o indicativo do país (ex.: +44...)."}';
+  elsif phone_ !~ '^(\+?351)?9[1236][0-9]{7}$' then
+    errs := errs || '{"phone":"Indica um telemóvel português: 9 dígitos começados por 91, 92, 93 ou 96 (ex.: 912 345 678)."}';
   end if;
+  phone_ := '+351' || right(phone_, 9);
   if email_ <> '' and (char_length(email_) > 160 or email_ !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$') then
     errs := errs || '{"email":"Este email não parece válido. Confirma o formato, por exemplo nome@email.pt."}';
   end if;
@@ -826,9 +827,12 @@ begin
   if char_length(name_) < 2 or char_length(name_) > 80 then errs := errs || '{"name":"Indica o nome do cliente (2 a 80 caracteres)."}'; end if;
   phone_ := regexp_replace(phone_raw, '[\s\-\.\(\)]', '', 'g');
   if phone_ like '00%' then phone_ := '+' || substr(phone_, 3); end if;
-  if phone_raw <> '' and not (phone_ ~ '^(\+351)?[239][0-9]{8}$' or phone_ ~ '^\+[1-9][0-9]{7,14}$') then
-    errs := errs || '{"phone":"Confirma o número (ex.: 912 345 678) ou deixa em branco."}';
+  if phone_raw = '' then
+    errs := errs || '{"phone":"Indica o telemóvel do cliente."}';
+  elsif phone_ !~ '^(\+?351)?9[1236][0-9]{7}$' then
+    errs := errs || '{"phone":"Indica um telemóvel português: 9 dígitos começados por 91, 92, 93 ou 96 (ex.: 912 345 678)."}';
   end if;
+  phone_ := '+351' || right(phone_, 9);
   if char_length(notes_) > 500 then errs := errs || '{"notes":"A nota pode ter até 500 caracteres."}'; end if;
   if coalesce(p->>'staff_id', '') !~ '^[0-9]{1,12}$' then errs := errs || '{"staff_id":"Escolhe o profissional."}'; else staff_ := (p->>'staff_id')::bigint; end if;
   d := case when coalesce(p->>'date', '') ~ '^\d{4}-\d{2}-\d{2}$' then (p->>'date')::date end;
@@ -855,7 +859,7 @@ begin
   begin
     insert into public.bookings (reference, staff_id, customer_name, customer_phone, admin_notes,
       starts_at, ends_at, total_duration_min, total_price_cents, status, manage_token_hash, source)
-    values (ref, staff_, name_, case when phone_raw = '' then '-' else phone_ end, nullif(notes_, ''), s, e, dur, price, 'confirmed',
+    values (ref, staff_, name_, phone_, nullif(notes_, ''), s, e, dur, price, 'confirmed',
       encode(extensions.digest(encode(extensions.gen_random_bytes(24), 'hex'), 'sha256'), 'hex'), 'encaixe')
     returning id into new_id;
   exception when exclusion_violation or unique_violation then

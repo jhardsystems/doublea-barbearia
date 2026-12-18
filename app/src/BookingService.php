@@ -57,8 +57,8 @@ final class BookingService
 
         if ($phone === '') {
             $errors['phone'] = 'Indica o teu número de telemóvel.';
-        } elseif (!Validator::isPhone($phone)) {
-            $errors['phone'] = 'Confirma o número: deve ter 9 dígitos (ex.: 912 345 678) ou o indicativo do país (ex.: +44...).';
+        } elseif (Validator::ptMobile($phone) === null) {
+            $errors['phone'] = 'Indica um telemóvel português: 9 dígitos começados por 91, 92, 93 ou 96 (ex.: 912 345 678).';
         }
 
         if ($email !== '' && !Validator::isEmail($email)) {
@@ -75,7 +75,7 @@ final class BookingService
 
         return [
             'name' => preg_replace('/\s+/u', ' ', $name) ?? $name,
-            'phone' => Validator::normalizePhone($phone),
+            'phone' => (string) Validator::ptMobile($phone),
             'email' => $email === '' ? null : mb_strtolower($email),
             'notes' => $notes === '' ? null : $notes,
         ];

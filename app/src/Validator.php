@@ -25,6 +25,20 @@ final class Validator
         return (bool) preg_match('/^\+[1-9]\d{7,14}$/', $p);
     }
 
+    /**
+     * Telemóvel português (para contactar o cliente pelo WhatsApp): 9 dígitos começados por
+     * 91, 92, 93 ou 96, com ou sem +351/00351. Devolve o número no formato +351XXXXXXXXX,
+     * ou null se não for válido.
+     */
+    public static function ptMobile(string $phone): ?string
+    {
+        $p = self::normalizePhone($phone);
+        if (preg_match('/^(?:\+?351)?(9[1236]\d{7})$/', $p, $m)) {
+            return '+351' . $m[1];
+        }
+        return null;
+    }
+
     public static function isEmail(string $email): bool
     {
         return mb_strlen($email) <= 160 && filter_var($email, FILTER_VALIDATE_EMAIL) !== false;

@@ -69,7 +69,7 @@ $preTime = isset($_GET['hora']) && is_string($_GET['hora']) && \DoubleA\Validato
             <div class="field">
               <label for="f-phone">Telemóvel</label>
               <input id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" aria-describedby="f-phone-help f-phone-err">
-              <p class="field-help" id="f-phone-help">Para te contactarmos se for preciso mudar alguma coisa.</p>
+              <p class="field-help" id="f-phone-help">Telemóvel português com 9 dígitos (ex.: 912 345 678). Usamos este número para te contactar pelo WhatsApp sobre a marcação.</p>
               <p class="field-error" id="f-phone-err" data-error-for="phone" hidden></p>
             </div>
             <div class="field">

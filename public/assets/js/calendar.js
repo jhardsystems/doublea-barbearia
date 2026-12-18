@@ -553,7 +553,7 @@
     syncSvc();
 
     var name = field('Nome do cliente', 'text', ''); name.input.maxLength = 80; name.input.autocomplete = 'off';
-    var phone = field('Telemóvel (opcional)', 'tel', ''); phone.input.autocomplete = 'off';
+    var phone = field('Telemóvel', 'tel', ''); phone.input.autocomplete = 'off'; phone.input.inputMode = 'tel'; phone.input.maxLength = 20; phone.input.placeholder = '912 345 678';
     var notes = field('Nota interna (opcional)', 'textarea', ''); notes.input.maxLength = 500; notes.input.rows = 2;
     f.append(name.wrap, phone.wrap, notes.wrap);
     var err = el('p', 'a-error'); err.hidden = true; err.setAttribute('role', 'alert'); f.appendChild(err);
@@ -565,6 +565,7 @@
       var svcs = boxes.filter(function (x) { return x.cb.checked; }).map(function (x) { return x.s.id; });
       if (!svcs.length) { err.hidden = false; err.textContent = 'Escolhe pelo menos um serviço.'; return; }
       if (name.input.value.trim().length < 2) { err.hidden = false; err.textContent = 'Indica o nome do cliente.'; name.input.focus(); return; }
+      if (!/^(\+?351)?9[1236]\d{7}$/.test(phone.input.value.replace(/[\s\-.()]/g, '').replace(/^00/, '+'))) { err.hidden = false; err.textContent = 'Indica um telemóvel português: 9 dígitos começados por 91, 92, 93 ou 96 (ex.: 912 345 678).'; phone.input.focus(); return; }
       if (!date.input.value || !tm.input.value) { err.hidden = false; err.textContent = 'Indica o dia e a hora.'; return; }
       err.hidden = true; submit.disabled = true;
       api.walkIn({ services: svcs, staff_id: sel.input.value, date: date.input.value, time: tm.input.value.slice(0, 5), name: name.input.value, phone: phone.input.value, notes: notes.input.value, force: force ? '1' : '0' }).then(function (r) {

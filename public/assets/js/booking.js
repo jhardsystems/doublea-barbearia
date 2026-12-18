@@ -508,7 +508,7 @@
     else if (!/^[\p{L}\p{M}' .-]+$/u.test(name)) e.name = 'Usa apenas letras, espaços, hífenes ou apóstrofos.';
     var phone = normPhone((d.phone || '').trim());
     if (!phone) e.phone = 'Indica o teu número de telemóvel.';
-    else if (!/^(\+351)?[239]\d{8}$/.test(phone) && !/^\+[1-9]\d{7,14}$/.test(phone)) e.phone = 'Confirma o número: deve ter 9 dígitos (ex.: 912 345 678) ou o indicativo do país (ex.: +44...).';
+    else if (!/^(\+?351)?9[1236]\d{7}$/.test(phone)) e.phone = 'Indica um telemóvel português: 9 dígitos começados por 91, 92, 93 ou 96 (ex.: 912 345 678).';
     var email = (d.email || '').trim();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) e.email = 'Este email não parece válido. Confirma o formato, por exemplo nome@email.pt.';
     if ((d.notes || '').length > 500) e.notes = 'A nota pode ter até 500 caracteres.';

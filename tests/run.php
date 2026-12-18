@@ -147,7 +147,7 @@ section('Criar marcações e impedir sobreposições');
 $base = ['name' => 'Cliente Teste', 'phone' => '912 345 678', 'email' => '', 'notes' => '', 'date' => $TUE];
 $r1 = $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => (string) $s1, 'time' => '10:00']), '10.0.0.1');
 eq($r1['booking']['status'], 'confirmed', 'marcação criada e confirmada automaticamente');
-eq($r1['booking']['customer_phone'], '912345678', 'telemóvel normalizado');
+eq($r1['booking']['customer_phone'], '+351912345678', 'telemóvel normalizado para +351');
 eq(strlen($r1['token']), 48, 'token de gestão com 48 caracteres hex');
 check(hash('sha256', $r1['token']) === $r1['booking']['manage_token_hash'], 'só o hash do token é guardado');
 eq(Clock::toLocal($r1['booking']['starts_at'])->format('Y-m-d H:i'), '2026-12-01 10:00', 'início guardado em UTC e lido em hora de Lisboa');
@@ -226,6 +226,13 @@ check(isset($err(['name' => 'A', 'phone' => '912345678'])['name']), 'nome demasi
 check(isset($err(['name' => '<script>', 'phone' => '912345678'])['name']), 'nome com caracteres inválidos');
 check(isset($err(['name' => 'João', 'phone' => '12345'])['phone']), 'telemóvel inválido');
 check(isset($err(['name' => 'João', 'phone' => ''])['phone']), 'telemóvel em falta');
+foreach (['-', '.', '---', '+44 7700 900123', '253 123 456', '912 345 67', '951 234 567', 'abc912345678'] as $bad) {
+    check(isset($err(['name' => 'João', 'phone' => $bad])['phone']), "telemóvel recusado: $bad");
+}
+foreach (['912345678', '+351 912 345 678', '00351 962-345-678', '(93) 123 4567', '351926151242'] as $good) {
+    eq($err(['name' => 'João', 'phone' => $good]), [], "telemóvel português aceite: $good");
+}
+eq(Validator::ptMobile('00351 962-345-678'), '+351962345678', 'telemóvel guardado como +351XXXXXXXXX');
 check(isset($err(['name' => 'João', 'phone' => '912345678', 'email' => 'nao-e-email'])['email']), 'email inválido');
 check(isset($err(['name' => 'João', 'phone' => '912345678', 'notes' => str_repeat('a', 501)])['notes']), 'nota demasiado longa');
 eq($err(['name' => "Maria d'Almeida-Sá", 'phone' => '+351 912 345 678', 'email' => 'Maria@Exemplo.PT']), [], 'dados válidos aceites (nome com acentos, apóstrofo e hífen)');

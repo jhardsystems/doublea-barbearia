@@ -185,8 +185,10 @@ final class Calendar
             $errors['name'] = 'Indica o nome do cliente (2 a 80 caracteres).';
         }
         $phone = Validator::cleanText((string) ($in['phone'] ?? ''));
-        if ($phone !== '' && !Validator::isPhone($phone)) {
-            $errors['phone'] = 'Confirma o número (ex.: 912 345 678) ou deixa em branco.';
+        if ($phone === '') {
+            $errors['phone'] = 'Indica o telemóvel do cliente.';
+        } elseif (Validator::ptMobile($phone) === null) {
+            $errors['phone'] = 'Indica um telemóvel português: 9 dígitos começados por 91, 92, 93 ou 96 (ex.: 912 345 678).';
         }
         $notes = Validator::cleanText((string) ($in['notes'] ?? ''), true);
         if (mb_strlen($notes) > 500) {
@@ -223,7 +225,7 @@ final class Calendar
                 'reference' => $this->bookings->newReference(),
                 'staff_id' => $staffId,
                 'customer_name' => $name,
-                'customer_phone' => $phone === '' ? '-' : Validator::normalizePhone($phone),
+                'customer_phone' => (string) Validator::ptMobile($phone),
                 'customer_email' => null,
                 'customer_notes' => null,
                 'admin_notes' => $notes === '' ? null : $notes,
