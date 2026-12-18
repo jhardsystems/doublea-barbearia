@@ -11,6 +11,8 @@ use DateTimeImmutable;
  * Um horário de início T (duração D, intervalo de preparação B) é proposto se:
  *  - T e T+D estão dentro do horário de funcionamento do dia (hora de Portugal);
  *  - [T, T+D) não interseta nenhuma pausa do dia nem indisponibilidade da barbearia;
+ *  - T está na grelha de horários (de slot_step_min em slot_step_min minutos desde a abertura)
+ *    ou é o fim de uma marcação existente (mais o intervalo B), para marcar logo a seguir;
  *  - T respeita a antecedência mínima e o limite de dias no futuro;
  *  - existe pelo menos um profissional elegível (faz todos os serviços escolhidos) sem
  *    indisponibilidade em [T, T+D) e sem marcações ativas a menos de B minutos de [T, T+D).
@@ -171,7 +173,21 @@ final class Availability
                 foreach ($breaks[$wd] ?? [] as $b) {
                     $dayBreaks[] = [self::localTs($date, (string) $b['starts_at']), self::localTs($date, (string) $b['ends_at'])];
                 }
+                // Horários da grelha (de "step" em "step" minutos) e, além disso, o fim de cada
+                // marcação existente: o cliente seguinte pode marcar logo a seguir ao anterior.
+                $candidates = [];
                 for ($t = $open; $t + $durSec <= $close; $t += $step * 60) {
+                    $candidates[$t] = true;
+                }
+                foreach ($busy as $intervals) {
+                    foreach ($intervals as [, $busyEnd]) {
+                        if ($busyEnd > $open && $busyEnd + $durSec <= $close) {
+                            $candidates[$busyEnd] = true;
+                        }
+                    }
+                }
+                ksort($candidates);
+                foreach (array_keys($candidates) as $t) {
                     $tEnd = $t + $durSec;
                     if ($t < $earliest || self::overlapsAny($t, $tEnd, $dayBreaks) || self::overlapsAny($t, $tEnd, $shopOff)) {
                         continue;

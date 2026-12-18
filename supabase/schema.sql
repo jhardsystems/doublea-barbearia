@@ -296,8 +296,17 @@ begin
     if d >= today and d <= last_date and h.is_open then
       open_ts := public._local_ts(d, h.opens_at);
       close_ts := public._local_ts(d, h.closes_at);
-      t := open_ts;
-      while t + dur <= close_ts loop
+      -- Grelha de "step" em "step" minutos e, além disso, o fim de cada marcação existente
+      -- (mais o intervalo): o cliente seguinte pode marcar logo a seguir ao anterior.
+      for t in
+        select g from generate_series(open_ts, close_ts - dur, make_interval(mins => step)) g
+        union
+        select bk.ends_at + buf from public.bookings bk
+         where bk.staff_id = any(staff_ids) and bk.status in ('pending','confirmed','completed')
+           and (ignore_id is null or bk.id <> ignore_id)
+           and bk.ends_at + buf > open_ts and bk.ends_at + buf + dur <= close_ts
+        order by 1
+      loop
         t_end := t + dur;
         if t >= earliest
            and not exists (select 1 from public.breaks b where b.weekday = extract(isodow from d)
@@ -320,7 +329,6 @@ begin
             return next;
           end if;
         end if;
-        t := t + make_interval(mins => step);
       end loop;
     end if;
     d := d + 1;

@@ -171,6 +171,20 @@ eq(throws(fn () => $bk->create(array_merge($base, ['services' => [$color], 'staf
 eq(throws(fn () => $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => 'any', 'time' => '25:00', 'phone' => '913 000 009']), '10.0.0.9')), ValidationException::class, 'hora inválida recusada');
 eq(throws(fn () => $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => 'any', 'date' => '2026-02-30', 'time' => '10:00', 'phone' => '913 000 010']), '10.0.0.10')), ValidationException::class, 'data inexistente recusada');
 
+section('Marcar logo a seguir ao fim da marcação anterior');
+$app->settings->save(['slot_step_min' => '30']);
+$rGap = $bk->create(array_merge($base, ['services' => [$combo], 'staff_id' => (string) $s1, 'time' => '14:00', 'phone' => '913 000 012']), '10.0.0.12');
+$ana = $times($av->slotsForRange($TUE, $TUE, 30, [$s1])[$TUE]);
+check(in_array('14:50', $ana, true), 'serviço de 50 min às 14:00: 14:50 aparece mesmo com grelha de 30 min');
+check(!in_array('14:30', $ana, true), '14:30 continua ocupado');
+check(in_array('15:00', $ana, true), 'a grelha normal (15:00) continua disponível');
+$rNext = $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => (string) $s1, 'time' => '14:50', 'phone' => '913 000 013']), '10.0.0.13');
+eq(Clock::toLocal($rNext['booking']['starts_at'])->format('H:i'), '14:50', 'marcação às 14:50 aceite no servidor');
+check(in_array('15:20', $times($av->slotsForRange($TUE, $TUE, 30, [$s1])[$TUE]), true), 'a seguir à das 14:50 (30 min) aparece 15:20');
+$bk->changeStatus((int) $rGap['booking']['id'], 'cancelled');
+$bk->changeStatus((int) $rNext['booking']['id'], 'cancelled');
+$app->settings->save(['slot_step_min' => '15']);
+
 section('Intervalo de preparação entre marcações');
 $app->settings->save(['buffer_min' => '10']);
 $ana = $times($av->slotsForRange($TUE, $TUE, 30, [$s1])[$TUE]);
