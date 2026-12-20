@@ -193,6 +193,13 @@ final class SiteController extends Controller
     {
         header('Cache-Control: no-store, private');
         header('X-Robots-Tag: noindex, nofollow');
+        $token = $this->query('t');
+        if ($this->app->bookings->findByToken($p['ref'], $token) === null) {
+            // Ligação incompleta ou antiga: em vez de "página não encontrada", leva à consulta pelo telemóvel.
+            \DoubleA\Session::flash('info', 'Não conseguimos abrir essa ligação. Indica o teu telemóvel e o teu primeiro nome para veres a marcação.');
+            header('Location: ' . url('consultar'), true, 303);
+            return;
+        }
         [$booking, $token] = $this->bookingFromRequest($p);
         $this->view('site/manage', [
             'page' => 'marcacao',

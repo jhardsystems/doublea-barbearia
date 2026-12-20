@@ -607,6 +607,7 @@ html { scrollbar-color: var(--gold) var(--bg-2); }
 .alert { border-radius: var(--radius); padding: 0.9rem 1rem; margin-bottom: 1.25rem; border: 1px solid; }
 .alert--error { background: var(--erro-bg); color: var(--erro); }
 .alert--success { background: var(--sucesso-bg); color: var(--sucesso); }
+.alert--info { background: var(--surface); color: var(--text); }
 .empty-state { padding: 3rem 0; }
 .empty-state h2 { font-size: var(--step-1); font-family: var(--f-text); }
 .prose { max-width: 44rem; }
