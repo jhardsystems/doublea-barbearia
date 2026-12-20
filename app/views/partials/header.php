@@ -4,6 +4,7 @@ $links = [
     'servicos' => ['Serviços', url('servicos')],
     'localizacao' => ['Onde estamos', url('/') . '#localizacao'],
     'duvidas' => ['Dúvidas', url('/') . '#duvidas'],
+    'consultar' => ['Consultar marcação', url('consultar')],
 ];
 ?>
 <header class="site-header" data-header>

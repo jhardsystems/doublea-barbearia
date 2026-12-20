@@ -266,6 +266,52 @@ final class BookingService
         return $this->find((int) $row['id']);
     }
 
+    /**
+     * Marcações futuras (pendentes ou confirmadas) de um cliente, procuradas pelo telemóvel
+     * e pelo primeiro nome usados na marcação. Pedir o nome além do número dificulta que um
+     * estranho que saiba o telemóvel consulte ou cancele a marcação de outra pessoa.
+     *
+     * @return list<array<string,mixed>>|null null se o telemóvel ou o nome forem inválidos
+     */
+    public function findForCustomer(string $phone, string $firstName): ?array
+    {
+        $mobile = Validator::ptMobile($phone);
+        $nameKey = self::firstNameKey($firstName);
+        if ($mobile === null || $nameKey === '') {
+            return null;
+        }
+        $last9 = substr($mobile, -9);
+        $rows = $this->db->all(
+            "SELECT id, customer_phone, customer_name FROM bookings
+             WHERE status IN ('pending','confirmed') AND ends_at > ? AND customer_phone LIKE ?
+             ORDER BY starts_at",
+            [Clock::nowDb(), '%' . $last9]
+        );
+        $found = [];
+        foreach ($rows as $r) {
+            $digits = preg_replace('/\D+/', '', (string) $r['customer_phone']);
+            if (substr((string) $digits, -9) !== $last9 || self::firstNameKey((string) $r['customer_name']) !== $nameKey) {
+                continue;
+            }
+            $b = $this->find((int) $r['id']);
+            if ($b !== null) {
+                $found[] = $b;
+            }
+        }
+        return $found;
+    }
+
+    /** Primeiro nome em minúsculas e sem acentos ("  João Silva" → "joao"). */
+    public static function firstNameKey(string $name): string
+    {
+        $first = preg_split('/\s+/u', trim($name))[0] ?? '';
+        $first = mb_strtolower($first, 'UTF-8');
+        $map = ['á' => 'a', 'à' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+            'í' => 'i', 'ì' => 'i', 'î' => 'i', 'ï' => 'i', 'ó' => 'o', 'ò' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o',
+            'ú' => 'u', 'ù' => 'u', 'û' => 'u', 'ü' => 'u', 'ç' => 'c', 'ñ' => 'n'];
+        return (string) preg_replace('/[^a-z0-9]/', '', strtr($first, $map));
+    }
+
     /** @param array<string,mixed> $booking */
     public function customerCanCancel(array $booking): bool
     {

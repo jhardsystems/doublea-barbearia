@@ -169,7 +169,7 @@ final class SiteController extends Controller
     public function sitemap(): void
     {
         header('Content-Type: application/xml; charset=utf-8');
-        $urls = ['/', '/servicos', '/marcar', '/privacidade'];
+        $urls = ['/', '/servicos', '/marcar', '/consultar', '/privacidade'];
         echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
         foreach ($urls as $u) {
             echo '<url><loc>' . e(absolute_url($u)) . '</loc></url>';
@@ -215,6 +215,96 @@ final class SiteController extends Controller
             \DoubleA\Session::flash('error', 'Já não é possível cancelar esta marcação online. Contacta a barbearia.');
         }
         header('Location: ' . url('marcacao/' . $booking['reference'], ['t' => $token]), true, 303);
+    }
+
+    // ---------------- Consultar marcação pelo telemóvel ----------------
+
+    private const LOOKUP_TTL = 1800;        // a consulta fica aberta 30 min nesta sessão
+    private const LOOKUP_MAX_PER_IP = 15;   // tentativas por hora e por IP
+
+    /** @return array{ids:list<int>, phone:string, name:string}|null */
+    private function lookupSession(): ?array
+    {
+        $l = \DoubleA\Session::get('lookup');
+        if (!is_array($l) || (int) ($l['at'] ?? 0) < time() - self::LOOKUP_TTL) {
+            \DoubleA\Session::forget('lookup');
+            return null;
+        }
+        return ['ids' => array_map('intval', (array) $l['ids']), 'phone' => (string) $l['phone'], 'name' => (string) $l['name']];
+    }
+
+    public function lookup(): void
+    {
+        header('Cache-Control: no-store, private');
+        $l = $this->lookupSession();
+        $bookings = [];
+        if ($l !== null) {
+            foreach ($l['ids'] as $id) {
+                $b = $this->app->bookings->find($id);
+                if ($b !== null) {
+                    $bookings[] = $b + ['can_cancel' => $this->app->bookings->customerCanCancel($b)];
+                }
+            }
+        }
+        $this->view('site/lookup', [
+            'page' => 'consultar',
+            'title' => 'Consultar marcação',
+            'description' => 'Consulta ou cancela a tua marcação na barbearia DoubleA com o teu telemóvel e o teu primeiro nome.',
+            'lookup' => $l,
+            'bookings' => $bookings,
+        ]);
+    }
+
+    public function lookupSubmit(): void
+    {
+        $this->requireCsrf();
+        $phone = $this->post('phone');
+        $name = $this->post('name');
+        $ip = client_ip();
+        $limiter = $this->app->limiter;
+        if ($limiter->tooMany('lookup_ip', $ip, self::LOOKUP_MAX_PER_IP, 3600)) {
+            \DoubleA\Session::flash('error', 'Demasiadas tentativas. Espera um pouco e tenta de novo, ou contacta a barbearia.');
+        } else {
+            $limiter->hit('lookup_ip', $ip);
+            $found = $this->app->bookings->findForCustomer($phone, $name);
+            if ($found === null) {
+                \DoubleA\Session::flash('error', 'Indica o telemóvel português com 9 dígitos (ex.: 912 345 678) e o primeiro nome que usaste na marcação.');
+            } elseif ($found === []) {
+                \DoubleA\Session::forget('lookup');
+                \DoubleA\Session::flash('error', 'Não encontrámos marcações futuras com esse telemóvel e esse nome. Confirma os dados ou contacta a barbearia.');
+            } else {
+                session_regenerate_id(true);
+                \DoubleA\Session::set('lookup', [
+                    'ids' => array_map(static fn ($b) => (int) $b['id'], $found),
+                    'phone' => (string) \DoubleA\Validator::ptMobile($phone),
+                    'name' => trim($name),
+                    'at' => time(),
+                ]);
+            }
+        }
+        header('Location: ' . url('consultar'), true, 303);
+    }
+
+    public function lookupCancel(): void
+    {
+        $this->requireCsrf();
+        $l = $this->lookupSession();
+        $id = (int) $this->post('id');
+        if ($l === null || !in_array($id, $l['ids'], true) || ($b = $this->app->bookings->find($id)) === null) {
+            \DoubleA\Session::flash('error', 'A consulta expirou. Volta a indicar o telemóvel e o nome.');
+        } elseif ($this->app->bookings->cancelByCustomer($b)) {
+            \DoubleA\Session::flash('success', 'A marcação ' . $b['reference'] . ' foi cancelada. O horário ficou livre para outra pessoa.');
+        } else {
+            \DoubleA\Session::flash('error', 'Já não é possível cancelar esta marcação online. Contacta a barbearia.');
+        }
+        header('Location: ' . url('consultar'), true, 303);
+    }
+
+    public function lookupEnd(): void
+    {
+        $this->requireCsrf();
+        \DoubleA\Session::forget('lookup');
+        header('Location: ' . url('consultar'), true, 303);
     }
 
     /** @param array<string,string> $p */

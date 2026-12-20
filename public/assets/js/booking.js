@@ -662,7 +662,7 @@
       h('div', { class: 'next-steps' }, [
         h('h3', { text: 'O que fazer agora' }),
         h('ol', {}, [
-          h('li', { text: 'Guarda a ligação da tua marcação. Não enviamos SMS nem email nesta fase: é por esta ligação que consultas' + (res.canCancelOnline ? ' ou cancelas' : '') + ' a marcação.' }),
+          h('li', {}, ['Não precisas de guardar a referência: para consultar' + (res.canCancelOnline ? ' ou cancelar' : '') + ' a marcação, vai a ', h('a', { href: res.lookupUrl, text: 'Consultar marcação' }), ' e indica o teu telemóvel e o teu primeiro nome.']),
           pending ? h('li', { text: 'A marcação fica pendente até a barbearia a confirmar. O estado aparece na mesma ligação.' }) : null,
           res.canCancelOnline ? h('li', { text: 'Se não puderes vir, cancela pela ligação até ' + res.cancelMinHours + ' h antes, para o horário ficar livre.' }) : null,
           h('li', { text: 'O pagamento é feito na barbearia.' }),
@@ -672,6 +672,7 @@
       h('div', { class: 'done__actions' }, [
         h('a', { class: 'btn btn--gold', href: res.manageUrl, text: 'Ver a minha marcação' }),
         h('a', { class: 'btn btn--line-dark', href: res.icsUrl, text: 'Adicionar ao calendário' }),
+        h('a', { class: 'btn btn--line-dark', href: res.lookupUrl, text: 'Consultar marcação' }),
       ]),
     ]));
     goTo('done', { replace: true });

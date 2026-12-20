@@ -780,6 +780,9 @@ html { scrollbar-color: var(--gold) var(--bg-2); }
 .manage-link input { flex: 1 1 14rem; min-height: 2.75rem; padding: 0.5rem 0.7rem; border: 1.5px solid var(--muted); border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: 0.9rem; }
 .done__actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.5rem; }
 .cancel-form { margin: 1.5rem 0; }
+.lookup-form { display: grid; gap: 1.1rem; justify-items: start; margin-bottom: 2rem; }
+.lookup-form .field { width: 100%; max-width: 26rem; }
+.lookup-who { margin: 0 0 0.5rem; }
 
 /* ---------- Transições entre páginas ---------- */
 @media (prefers-reduced-motion: no-preference) {

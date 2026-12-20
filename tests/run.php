@@ -298,6 +298,25 @@ Clock::freeze(new DateTimeImmutable('2026-11-30 10:00', Clock::local()));
 check($bk->cancelByCustomer($bk->find((int) $r3['booking']['id'])), 'cancelamento pelo cliente');
 eq($bk->find((int) $r3['booking']['id'])['cancelled_by'], 'customer', 'registado como cancelado pelo cliente');
 
+section('Consultar marcação pelo telemóvel e primeiro nome');
+$r4 = $bk->create(array_merge($base, ['name' => 'João Silva', 'services' => [$cut], 'staff_id' => 'any', 'date' => '2026-12-08', 'time' => '11:00', 'phone' => '963 333 333']), '10.3.0.1');
+$r5 = $bk->create(array_merge($base, ['name' => 'João Silva', 'services' => [$cut], 'staff_id' => 'any', 'date' => '2026-12-08', 'time' => '15:00', 'phone' => '963 333 333']), '10.3.0.2');
+$ids = static fn (?array $l) => $l === null ? null : array_map(static fn ($b) => (int) $b['id'], $l);
+eq($ids($bk->findForCustomer('963333333', 'joao')), [(int) $r4['booking']['id'], (int) $r5['booking']['id']], 'encontra as marcações futuras (nome sem acento e minúsculas)');
+eq($ids($bk->findForCustomer('+351 963 333 333', '  JOÃO ')), [(int) $r4['booking']['id'], (int) $r5['booking']['id']], 'aceita +351, espaços e maiúsculas');
+eq($bk->findForCustomer('963333333', 'Maria'), [], 'nome errado não mostra nada');
+eq($bk->findForCustomer('963333334', 'João'), [], 'telemóvel errado não mostra nada');
+eq($bk->findForCustomer('-', 'João'), null, 'telemóvel inválido recusado');
+eq($bk->findForCustomer('963333333', ''), null, 'nome vazio recusado');
+$db->run('UPDATE bookings SET customer_phone = ? WHERE id = ?', ['963333333', (int) $r5['booking']['id']]);
+eq(count($bk->findForCustomer('963333333', 'João')), 2, 'encontra marcações antigas guardadas sem +351');
+$bk->cancelByCustomer($bk->find((int) $r4['booking']['id']));
+eq($ids($bk->findForCustomer('963333333', 'João')), [(int) $r5['booking']['id']], 'marcações canceladas deixam de aparecer');
+Clock::freeze(new DateTimeImmutable('2026-12-09 10:00', Clock::local()));
+eq($bk->findForCustomer('963333333', 'João'), [], 'marcações passadas não aparecem');
+Clock::freeze(new DateTimeImmutable('2026-11-30 10:00', Clock::local()));
+eq(BookingService::firstNameKey('Ângela Maria'), 'angela', 'primeiro nome sem acentos');
+
 section('Confirmação manual');
 $app->settings->save(['auto_confirm' => '0']);
 $r4 = $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => 'any', 'date' => '2026-12-04', 'time' => '15:00', 'phone' => '963 333 333']), '10.3.0.1');

@@ -153,6 +153,7 @@ final class ApiController extends Controller
             'totalLabel' => money((int) $b['total_price_cents']),
             'durationLabel' => duration((int) $b['total_duration_min']),
             'manageUrl' => $manage,
+            'lookupUrl' => url('consultar'),
             'icsUrl' => url('marcacao/' . $b['reference'] . '/calendario.ics', ['t' => $res['token']]),
             'canCancelOnline' => $this->app->settings->bool('allow_customer_cancel'),
             'cancelMinHours' => $this->app->settings->int('cancel_min_hours'),

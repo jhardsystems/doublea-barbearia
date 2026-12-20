@@ -4,7 +4,7 @@ $biz = $settings->get('business_name');
 $fullTitle = !empty($title) ? $title . ' | ' . $biz . ', barbearia em Braga' : $biz . ' | Barbearia em Braga';
 $desc = $description ?? '';
 $page = $page ?? '';
-$canonical = absolute_url($page === 'home' ? '/' : ($page === 'servicos' ? '/servicos' : ($page === 'marcar' ? '/marcar' : ($page === 'privacidade' ? '/privacidade' : '/'))));
+$canonical = absolute_url($page === 'home' ? '/' : ($page === 'servicos' ? '/servicos' : ($page === 'marcar' ? '/marcar' : ($page === 'privacidade' ? '/privacidade' : ($page === 'consultar' ? '/consultar' : '/')))));
 ?><!doctype html>
 <html lang="pt-PT" class="no-js">
 <head>
