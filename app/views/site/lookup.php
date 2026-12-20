@@ -50,7 +50,7 @@ $shopPhone = $settings->get('phone');
       <?php foreach ($bookings as $b):
           $start = BookingService::startLocal($b);
           $end = Clock::toLocal((string) $b['ends_at']);
-          $status = (string) $b['status'];
+          $status = BookingService::customerStatus($b);
           $active = in_array($status, ['pending', 'confirmed'], true);
       ?>
       <div class="ticket">

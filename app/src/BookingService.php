@@ -283,7 +283,7 @@ final class BookingService
         $last9 = substr($mobile, -9);
         $rows = $this->db->all(
             "SELECT id, customer_phone, customer_name FROM bookings
-             WHERE status IN ('pending','confirmed') AND ends_at > ? AND customer_phone LIKE ?
+             WHERE status IN ('pending','confirmed','completed') AND ends_at > ? AND customer_phone LIKE ?
              ORDER BY starts_at",
             [Clock::nowDb(), '%' . $last9]
         );
@@ -301,6 +301,21 @@ final class BookingService
         return $found;
     }
 
+    /**
+     * Estado mostrado ao cliente. No painel, o barbeiro marca as marcações como "Concluída"
+     * para as aceitar; antes da hora, para o cliente isso é uma marcação confirmada.
+     *
+     * @param array<string,mixed> $booking
+     */
+    public static function customerStatus(array $booking): string
+    {
+        $status = (string) $booking['status'];
+        if ($status === 'completed' && Clock::now() < Clock::fromDb((string) $booking['starts_at'])) {
+            return 'confirmed';
+        }
+        return $status;
+    }
+
     /** Primeiro nome em minúsculas e sem acentos ("  João Silva" → "joao"). */
     public static function firstNameKey(string $name): string
     {
@@ -315,7 +330,7 @@ final class BookingService
     /** @param array<string,mixed> $booking */
     public function customerCanCancel(array $booking): bool
     {
-        if (!$this->settings->bool('allow_customer_cancel') || !in_array($booking['status'], ['pending', 'confirmed'], true)) {
+        if (!$this->settings->bool('allow_customer_cancel') || !in_array(self::customerStatus($booking), ['pending', 'confirmed'], true)) {
             return false;
         }
         $limit = Clock::fromDb((string) $booking['starts_at'])->modify('-' . $this->settings->int('cancel_min_hours') . ' hours');
@@ -330,7 +345,7 @@ final class BookingService
         }
         $now = Clock::nowDb();
         return $this->db->run(
-            "UPDATE bookings SET status = 'cancelled', cancelled_at = ?, cancelled_by = 'customer', updated_at = ? WHERE id = ? AND status IN ('pending','confirmed')",
+            "UPDATE bookings SET status = 'cancelled', cancelled_at = ?, cancelled_by = 'customer', updated_at = ? WHERE id = ? AND status IN ('pending','confirmed','completed')",
             [$now, $now, (int) $booking['id']]
         )->rowCount() === 1;
     }

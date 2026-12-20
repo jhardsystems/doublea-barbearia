@@ -316,6 +316,14 @@ Clock::freeze(new DateTimeImmutable('2026-12-09 10:00', Clock::local()));
 eq($bk->findForCustomer('963333333', 'João'), [], 'marcações passadas não aparecem');
 Clock::freeze(new DateTimeImmutable('2026-11-30 10:00', Clock::local()));
 eq(BookingService::firstNameKey('Ângela Maria'), 'angela', 'primeiro nome sem acentos');
+$r6 = $bk->create(array_merge($base, ['name' => 'Rui', 'services' => [$cut], 'staff_id' => 'any', 'date' => '2026-12-08', 'time' => '16:00', 'phone' => '964 444 444']), '10.3.0.3');
+$db->run("UPDATE bookings SET status = 'completed' WHERE id = ?", [(int) $r6['booking']['id']]);
+$found = $bk->findForCustomer('964444444', 'rui');
+eq(count($found), 1, 'marcação futura marcada como concluída no painel aparece na consulta');
+eq(BookingService::customerStatus($found[0]), 'confirmed', 'ao cliente aparece como confirmada');
+check($bk->customerCanCancel($found[0]), 'o cliente pode cancelar a marcação concluída antes da hora');
+check($bk->cancelByCustomer($found[0]), 'cancelamento da marcação concluída futura');
+eq($bk->findForCustomer('964444444', 'rui'), [], 'depois de cancelada já não aparece');
 
 section('Confirmação manual');
 $app->settings->save(['auto_confirm' => '0']);

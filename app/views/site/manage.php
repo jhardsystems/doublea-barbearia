@@ -12,7 +12,7 @@ use DoubleA\Session;
 
 $start = BookingService::startLocal($booking);
 $end = Clock::toLocal((string) $booking['ends_at']);
-$status = (string) $booking['status'];
+$status = BookingService::customerStatus($booking);
 $flash = Session::takeFlash();
 $isPast = Clock::now() > Clock::fromDb((string) $booking['starts_at']);
 ?>
