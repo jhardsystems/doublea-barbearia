@@ -17,6 +17,7 @@ $todayWd = (int) $now->format('N');
 $mapsUrl = $s->get('maps_url');
 $phone = $s->get('phone');
 $city = $s->get('city') ?: 'Braga';
+$showLocation = show_location($s);
 $faq = [
     ['Preciso de criar conta para marcar?', 'Não. Basta indicares o nome e o telemóvel. O email é opcional.', null],
     ['Recebo alguma confirmação?', 'No fim da marcação sai a tua "tira": um resumo com a referência e uma ligação para consultares a marcação. Guarda essa ligação, é por ela que voltas à marcação.', null],
@@ -52,7 +53,7 @@ $contact = [
     <div class="booth__copy">
       <?= $mark('booth__mark is-drawing') ?>
       <h1 class="booth__title" id="hero-title" data-split="load">O teu próximo corte começa aqui.</h1>
-      <p class="booth__lead">Barbearia <?= e($s->get('business_name')) ?>, em <?= e($city) ?>. Escolhe a hora, posa quatro vezes e sais com a tua marcação. Sem criar conta.</p>
+      <p class="booth__lead">Barbearia <?= e($s->get('business_name')) ?><?= $showLocation ? ', em ' . e($city) : '' ?>. Escolhe a hora, posa quatro vezes e sais com a tua marcação. Sem criar conta.</p>
     </div>
 
     <figure class="strip strip--hero" data-strip>
@@ -211,16 +212,22 @@ $contact = [
 <section class="section location" id="localizacao" aria-labelledby="local-title">
   <div class="wrap location__grid">
     <div>
+      <?php if ($showLocation): ?>
       <h2 id="local-title" data-split>Em <?= e($city) ?></h2>
       <address class="location__address">
         <?= value_or_placeholder(business_address($s), 'Morada a definir') ?>
       </address>
       <?php if ($s->get('directions_note') !== ''): ?><p><?= nl2br(e($s->get('directions_note'))) ?></p><?php endif; ?>
+      <?php else: ?>
+      <h2 id="local-title" data-split>Quando estamos abertos</h2>
+      <?php endif; ?>
       <div class="location__actions">
-        <?php if ($mapsUrl !== ''): ?>
+        <?php if ($showLocation && $mapsUrl !== ''): ?>
         <a class="btn btn--gold" href="<?= e($mapsUrl) ?>" target="_blank" rel="noopener noreferrer">Abrir no mapa<span class="visually-hidden"> (abre num novo separador)</span></a>
-        <?php else: ?>
+        <?php elseif ($showLocation): ?>
         <p class="tbd-text">Ligação para o mapa a definir.</p>
+        <?php else: ?>
+        <a class="btn btn--gold" href="<?= e(url('marcar')) ?>">Marcar agora</a>
         <?php endif; ?>
         <?php if ($phone !== ''): ?>
         <a class="btn btn--line" href="tel:<?= e(preg_replace('/\s+/', '', $phone)) ?>">Ligar <?= e($phone) ?></a>

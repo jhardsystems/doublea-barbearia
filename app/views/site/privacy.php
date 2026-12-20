@@ -16,8 +16,8 @@ $contact = $s->get('privacy_email') ?: $s->get('email');
     <h2>Quem é responsável pelos teus dados</h2>
     <p>
       <?= value_or_placeholder($controller, 'Nome legal da entidade a definir') ?>,
-      NIF <?= value_or_placeholder($s->get('controller_nif'), 'a definir') ?>,
-      com morada em <?= value_or_placeholder(str_replace("\n", ', ', business_address($s)), 'morada a definir') ?>.
+      NIF <?= value_or_placeholder($s->get('controller_nif'), 'a definir') ?><?php if (show_location($s)): ?>,
+      com morada em <?= value_or_placeholder(str_replace("\n", ', ', business_address($s)), 'morada a definir') ?><?php endif; ?>.
       Contacto para questões de privacidade: <?= $contact !== '' ? '<a href="mailto:' . e($contact) . '">' . e($contact) . '</a>' : value_or_placeholder('') ?>.
     </p>
 

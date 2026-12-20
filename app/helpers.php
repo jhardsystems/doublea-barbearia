@@ -69,6 +69,12 @@ function value_or_placeholder(string $value, string $placeholder = 'A definir'):
     return '<span class="tbd">' . e($placeholder) . '</span>';
 }
 
+/** A localização (morada, localidade, mapa) está ligada no painel? */
+function show_location(\DoubleA\Settings $s): bool
+{
+    return $s->bool('show_location');
+}
+
 /** Morada completa (vazia enquanto a rua não estiver configurada). */
 function business_address(\DoubleA\Settings $s): string
 {

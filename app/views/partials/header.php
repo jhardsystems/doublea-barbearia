@@ -2,7 +2,7 @@
 /** @var \DoubleA\Settings $settings */
 $links = [
     'servicos' => ['Serviços', url('servicos')],
-    'localizacao' => ['Onde estamos', url('/') . '#localizacao'],
+    'localizacao' => [show_location($settings) ? 'Onde estamos' : 'Horário', url('/') . '#localizacao'],
     'duvidas' => ['Dúvidas', url('/') . '#duvidas'],
     'consultar' => ['Consultar marcação', url('consultar')],
 ];

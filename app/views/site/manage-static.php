@@ -32,7 +32,7 @@ $phone = $settings->get('phone');
         <div><dt>Profissional</dt><dd data-m-staff></dd></div>
         <div><dt>Total</dt><dd><span data-m-total></span> <span class="muted">a pagar na barbearia</span></dd></div>
         <div><dt>Nome</dt><dd data-m-name></dd></div>
-        <div><dt>Onde</dt><dd><?= value_or_placeholder(business_address($settings), 'Morada a definir') ?></dd></div>
+        <?php if (show_location($settings)): ?><div><dt>Onde</dt><dd><?= value_or_placeholder(business_address($settings), 'Morada a definir') ?></dd></div><?php endif; ?>
       </dl>
       <p class="ticket__note" data-m-pending hidden>A barbearia ainda vai confirmar esta marcação. Volta a esta página para veres o estado atualizado.</p>
       <button class="btn btn--line-dark" type="button" data-m-ics hidden>Adicionar ao calendário</button>

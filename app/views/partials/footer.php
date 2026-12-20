@@ -14,7 +14,7 @@ $email = $s->get('email');
     <div class="site-footer__brand">
       <?= \DoubleA\View::partial('partials/monogram', ['class' => 'site-footer__mark']) ?>
       <p class="site-footer__name"><?= e($s->get('business_name')) ?></p>
-      <p>Barbearia em <?= e($s->get('city') ?: 'Braga') ?></p>
+      <?php if (show_location($s)): ?><p>Barbearia em <?= e($s->get('city') ?: 'Braga') ?></p><?php else: ?><p>Barbearia</p><?php endif; ?>
     </div>
 
     <div>
@@ -22,7 +22,7 @@ $email = $s->get('email');
       <dl class="contact-list">
         <div><dt>Telefone</dt><dd><?= $phone !== '' ? '<a href="tel:' . e(preg_replace('/\s+/', '', $phone)) . '">' . e($phone) . '</a>' : value_or_placeholder('') ?></dd></div>
         <div><dt>Email</dt><dd><?= $email !== '' ? '<a href="mailto:' . e($email) . '">' . e($email) . '</a>' : value_or_placeholder('') ?></dd></div>
-        <div><dt>Morada</dt><dd><?= value_or_placeholder(business_address($s)) ?></dd></div>
+        <?php if (show_location($s)): ?><div><dt>Morada</dt><dd><?= value_or_placeholder(business_address($s)) ?></dd></div><?php endif; ?>
       </dl>
     </div>
 

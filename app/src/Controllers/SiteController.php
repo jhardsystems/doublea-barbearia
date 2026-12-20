@@ -315,7 +315,7 @@ final class SiteController extends Controller
         $fmt = static fn (string $db) => Clock::fromDb($db)->format('Ymd\THis\Z');
         $esc = static fn (string $v) => addcslashes(str_replace(["\r", "\n"], ['', '\\n'], $v), ',;\\');
         $names = implode(', ', array_map(static fn ($x) => $x['service_name'], $b['services']));
-        $location = trim($s->get('address_line') . ', ' . $s->get('postal_code') . ' ' . $s->get('city'), ', ');
+        $location = show_location($s) ? trim($s->get('address_line') . ', ' . $s->get('postal_code') . ' ' . $s->get('city'), ', ') : '';
         $lines = [
             'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//DoubleA//Marcacoes//PT', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
             'BEGIN:VEVENT',
@@ -324,11 +324,13 @@ final class SiteController extends Controller
             'DTSTART:' . $fmt((string) $b['starts_at']),
             'DTEND:' . $fmt((string) $b['ends_at']),
             'SUMMARY:' . $esc($s->get('business_name') . ' — ' . $names),
-            'LOCATION:' . $esc($location),
             'DESCRIPTION:' . $esc('Referência ' . $b['reference'] . '. Profissional: ' . $b['staff_name']),
             'STATUS:' . ($b['status'] === 'cancelled' ? 'CANCELLED' : 'CONFIRMED'),
             'END:VEVENT', 'END:VCALENDAR',
         ];
+        if ($location !== '') {
+            array_splice($lines, array_search('END:VEVENT', $lines, true), 0, ['LOCATION:' . $esc($location)]);
+        }
         header('Content-Type: text/calendar; charset=utf-8');
         header('Content-Disposition: attachment; filename="doublea-' . $b['reference'] . '.ics"');
         header('Cache-Control: no-store, private');

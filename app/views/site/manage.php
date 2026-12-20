@@ -38,7 +38,7 @@ $isPast = Clock::now() > Clock::fromDb((string) $booking['starts_at']);
         <div><dt>Profissional</dt><dd><?= e($booking['staff_name']) ?></dd></div>
         <div><dt>Total</dt><dd><?= e(money((int) $booking['total_price_cents'])) ?> <span class="muted">a pagar na barbearia</span></dd></div>
         <div><dt>Nome</dt><dd><?= e($booking['customer_name']) ?></dd></div>
-        <div><dt>Onde</dt><dd><?= value_or_placeholder(business_address($settings), 'Morada a definir') ?></dd></div>
+        <?php if (show_location($settings)): ?><div><dt>Onde</dt><dd><?= value_or_placeholder(business_address($settings), 'Morada a definir') ?></dd></div><?php endif; ?>
       </dl>
       <?php if ($status === 'pending'): ?>
         <p class="ticket__note">A barbearia ainda vai confirmar esta marcação. Volta a esta página para veres o estado atualizado.</p>

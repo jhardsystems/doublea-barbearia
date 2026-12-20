@@ -1,8 +1,12 @@
 <?php
 /** @var \DoubleA\Settings $settings */
 $biz = $settings->get('business_name');
-$fullTitle = !empty($title) ? $title . ' | ' . $biz . ', barbearia em Braga' : $biz . ' | Barbearia em Braga';
+$cityPart = show_location($settings) ? ' em ' . ($settings->get('city') ?: 'Braga') : '';
+$fullTitle = !empty($title) ? $title . ' | ' . $biz . ', barbearia' . $cityPart : $biz . ' | Barbearia' . $cityPart;
 $desc = $description ?? '';
+if (!show_location($settings)) {
+    $desc = str_replace([', em Braga', ' em Braga'], '', $desc);
+}
 $page = $page ?? '';
 $canonical = absolute_url($page === 'home' ? '/' : ($page === 'servicos' ? '/servicos' : ($page === 'marcar' ? '/marcar' : ($page === 'privacidade' ? '/privacidade' : ($page === 'consultar' ? '/consultar' : '/')))));
 ?><!doctype html>
@@ -43,7 +47,7 @@ $canonical = absolute_url($page === 'home' ? '/' : ($page === 'servicos' ? '/ser
       'image' => absolute_url('assets/img/clippers-gold-1200.jpg'),
       'telephone' => $settings->get('phone') ?: null,
       'email' => $settings->get('email') ?: null,
-      'address' => array_filter([
+      'address' => !show_location($settings) ? null : array_filter([
           '@type' => 'PostalAddress',
           'streetAddress' => $settings->get('address_line') ?: null,
           'postalCode' => $settings->get('postal_code') ?: null,

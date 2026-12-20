@@ -364,6 +364,13 @@ check(isset($e['email'], $e['maps_url'], $e['phone']), 'email, URL (javascript:)
 [$v, $e] = Settings::validate(['slot_step_min' => '0', 'max_advance_days' => '30'], 'marcacoes');
 check(isset($e['slot_step_min']) && !isset($e['max_advance_days']), 'limites numéricos validados');
 
+section('Mostrar ou esconder a localização');
+check(!show_location($app->settings), 'localização escondida por omissão');
+$app->settings->save(['show_location' => '1']);
+check(show_location($app->settings), 'localização ligada no painel');
+$app->settings->save(['show_location' => '0']);
+check(!show_location($app->settings), 'localização desligada no painel');
+
 section('Escape de HTML');
 eq(e('<img src=x onerror=alert(1)>'), '&lt;img src=x onerror=alert(1)&gt;', 'e() escapa HTML');
 

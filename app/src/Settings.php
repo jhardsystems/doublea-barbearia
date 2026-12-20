@@ -22,6 +22,7 @@ final class Settings
         'postal_code'      => ['type' => 'text', 'default' => '', 'label' => 'Código postal', 'group' => 'negocio', 'max' => 12],
         'city'             => ['type' => 'text', 'default' => 'Braga', 'label' => 'Localidade', 'group' => 'negocio', 'max' => 80],
         'maps_url'         => ['type' => 'url', 'default' => '', 'label' => 'Ligação para o mapa (Google Maps, Apple Maps...)', 'group' => 'negocio', 'max' => 500],
+        'show_location'    => ['type' => 'bool', 'default' => '0', 'label' => 'Mostrar a localização no site (morada, localidade, mapa e "Onde estamos")', 'group' => 'negocio'],
         'directions_note'  => ['type' => 'textarea', 'default' => '', 'label' => 'Como chegar / estacionamento', 'group' => 'negocio', 'max' => 400],
         'instagram_url'    => ['type' => 'url', 'default' => '', 'label' => 'Instagram (URL)', 'group' => 'negocio', 'max' => 300],
         'facebook_url'     => ['type' => 'url', 'default' => '', 'label' => 'Facebook (URL)', 'group' => 'negocio', 'max' => 300],
