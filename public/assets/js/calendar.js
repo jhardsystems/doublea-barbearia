@@ -3,6 +3,7 @@
  *  - Clicar num espaço livre: encaixe (marcação feita pelo barbeiro).
  *  - Clicar numa marcação: ver, confirmar, concluir, mudar horário ou desmarcar.
  *  - Arrastar uma marcação (no telemóvel: tocar e manter) para outra hora ou profissional.
+ *    Anda de 5 em 5 minutos e encosta sozinha às marcações vizinhas, para aproveitar as folgas.
  * Os dados vêm de window.DoubleaCalendarApi (versão GitHub Pages) ou da API do painel PHP.
  * Sem dependências. Os estilos dinâmicos usam element.style (compatível com a CSP do painel).
  */
@@ -13,7 +14,8 @@
 
   var WD = ['', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
   var MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-  var ROW = 28; // altura (px) de cada intervalo da grelha
+  var ROW = 28; // altura (px) de cada intervalo da grelha (ajustada em draw)
+  var SNAP = 5; // o arrasto anda de 5 em 5 minutos
 
   // ---------- API ----------
   function phpApi(base) {
@@ -90,7 +92,7 @@
   var scroller = el('div', 'cal-scroll');
   var grid = el('div', 'cal-grid');
   scroller.appendChild(grid);
-  var help = el('p', 'a-muted a-small cal-help', 'Toca num espaço livre para fazer um encaixe. Toca numa marcação para a ver, mudar de hora ou desmarcar. Para mudar rapidamente, arrasta a marcação (no telemóvel: toca e mantém).');
+  var help = el('p', 'a-muted a-small cal-help', 'Toca num espaço livre para fazer um encaixe. Toca numa marcação para a ver, mudar de hora ou desmarcar. Para mudar a hora, arrasta a marcação para cima ou para baixo (no telemóvel: mantém o dedo na marcação e depois arrasta). Ela encosta sozinha às marcações vizinhas para tapar as folgas.');
   root.append(head, week, notice, scroller, help);
 
   prev.addEventListener('click', function () { go(addDays(state.date, -1)); });
@@ -130,6 +132,7 @@
 
   // ---------- desenho ----------
   var geo = null; // { start, end, step, cols: [{id, el}] }
+  var drawnDate = null;
   function draw() {
     var d = state.data;
     dateInput.value = d.date;
@@ -149,7 +152,7 @@
     }
 
     var visible = d.bookings.filter(function (b) { return state.showCancelled || b.status !== 'cancelled'; });
-    var active = d.bookings.filter(function (b) { return b.status === 'pending' || b.status === 'confirmed'; });
+    var active = d.bookings.filter(function (b) { return b.status !== 'cancelled'; });
     notice.hidden = false;
     notice.className = 'cal-notice' + (d.open ? '' : ' cal-notice--closed');
     notice.textContent = (d.open ? 'Aberto das ' + d.opens + ' às ' + d.closes : 'Fechado neste dia (podes fazer encaixes na mesma)') +
@@ -161,6 +164,9 @@
     start = Math.max(0, Math.floor(start / 60) * 60 - 60);
     end = Math.min(24 * 60, Math.ceil(end / 60) * 60 + 60);
     var step = d.step;
+    ROW = Math.max(28, Math.round(step * 1.9)); // grelhas largas ficam mais altas: mais fácil acertar com o dedo
+    var keepScroll = drawnDate === d.date ? scroller.scrollTop : null;
+    drawnDate = d.date;
     var rows = (end - start) / step;
     geo = { start: start, end: end, step: step, cols: [] };
 
@@ -224,7 +230,8 @@
       geo.cols.push({ id: s.id, el: col });
     });
 
-    // centra a vista na hora atual (hoje) ou na abertura
+    // no mesmo dia mantém a vista onde estava; num dia novo centra na hora atual (hoje) ou na abertura
+    if (keepScroll !== null) { scroller.scrollTop = keepScroll; return; }
     var focus = d.date === d.today ? toMin(d.now) - 60 : toMin(d.opens);
     scroller.scrollTop = Math.max(0, y(focus) - 10);
   }
@@ -251,8 +258,30 @@
   // ---------- interação: colunas (encaixe) ----------
   function minuteAt(col, clientY) {
     var r = col.getBoundingClientRect();
+    var exact = geo.start + (clientY - r.top) / ROW * geo.step;
     var m = geo.start + Math.floor((clientY - r.top) / ROW) * geo.step;
-    return Math.max(geo.start, Math.min(geo.end - geo.step, m));
+    // folga entre marcações: começa logo no fim da marcação anterior
+    busyOf(+col.getAttribute('data-staff'), null).forEach(function (i) { if (i[1] <= exact && i[1] > m) m = i[1]; });
+    return Math.max(geo.start, Math.min(geo.end - SNAP, m));
+  }
+  /** Intervalos ocupados [início, fim] de um profissional, sem contar a marcação `skipId`. */
+  function busyOf(staffId, skipId) {
+    return state.data.bookings.filter(function (b) { return b.status !== 'cancelled' && b.staffId === staffId && b.id !== skipId; })
+      .map(function (b) { return [toMin(b.start), toMin(b.end)]; });
+  }
+  /** Melhor hora para largar uma marcação: encosta às vizinhas, pausas e abertura/fecho. */
+  function fit(b, staffId, raw, dur) {
+    if (staffId === b.staffId && Math.abs(raw - toMin(b.start)) < 3) return { m: toMin(b.start), ok: true };
+    var d = state.data, busy = busyOf(staffId, b.id), lo = geo.start, hi = geo.end - dur;
+    var free = function (m) { return m >= lo && m <= hi && !busy.some(function (i) { return m < i[1] && i[0] < m + dur; }); };
+    var edges = [toMin(d.opens), toMin(d.closes) - dur];
+    busy.concat(d.breaks.map(function (x) { return [toMin(x.start), toMin(x.end)]; })).forEach(function (i) { edges.push(i[1], i[0] - dur); });
+    edges = edges.filter(free).sort(function (x, y) { return Math.abs(x - raw) - Math.abs(y - raw); });
+    if (edges.length && Math.abs(edges[0] - raw) <= 4) return { m: edges[0], ok: true };
+    var m = Math.max(lo, Math.min(hi, Math.round(raw / SNAP) * SNAP));
+    if (free(m)) return { m: m, ok: true };
+    if (edges.length && Math.abs(edges[0] - raw) <= 30) return { m: edges[0], ok: true };
+    return { m: m, ok: false };
   }
   function bindColumn(col, staffId, ghost) {
     col.addEventListener('pointermove', function (e) {
@@ -271,8 +300,15 @@
 
   // ---------- interação: marcações (abrir / arrastar) ----------
   var drag = null, justDragged = false;
+  // o barbeiro usa "Concluída" para aceitar: enquanto não terminar, a marcação ainda pode mudar de hora
+  function canMove(b) {
+    if (b.status === 'pending' || b.status === 'confirmed') return true;
+    var d = state.data;
+    return b.status === 'completed' && (d.date > d.today || (d.date === d.today && toMin(b.end) > toMin(d.now)));
+  }
   function bindBlock(e, b) {
-    var movable = b.status === 'pending' || b.status === 'confirmed';
+    var movable = canMove(b);
+    if (movable) e.classList.add('is-movable');
     var startX, startY, pressTimer = null, pending = null;
     e.addEventListener('click', function (ev) { if (justDragged) { ev.preventDefault(); return; } openDetails(b); });
     if (!movable) return;
@@ -283,15 +319,15 @@
       // rato/caneta: capturar já, para um arrasto rápido não "fugir" do bloco antes de começar
       if (ev.pointerType !== 'touch') { try { e.setPointerCapture(ev.pointerId); } catch (x) { /* ignora */ } }
       if (ev.pointerType === 'touch') {
-        pressTimer = setTimeout(function () { beginDrag(e, b, pending); if (navigator.vibrate) navigator.vibrate(15); }, 380);
+        pressTimer = setTimeout(function () { beginDrag(e, b, pending, startY); if (navigator.vibrate) navigator.vibrate(15); }, 380);
       }
     });
     e.addEventListener('pointermove', function (ev) {
       if (drag) return;
       if (!pending) return;
       var dist = Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY);
-      if (ev.pointerType === 'touch') { if (dist > 8) { clearTimeout(pressTimer); pending = null; } return; }
-      if (dist > 6) beginDrag(e, b, ev);
+      if (ev.pointerType === 'touch') { if (dist > 10) { clearTimeout(pressTimer); pending = null; } return; }
+      if (dist > 6) beginDrag(e, b, ev, startY);
     });
     var cancelPress = function () { clearTimeout(pressTimer); pending = null; };
     e.addEventListener('pointerup', cancelPress);
@@ -302,9 +338,10 @@
   // telemóvel: durante o arrasto, o dedo move a marcação e não a página
   document.addEventListener('touchmove', function (ev) { if (drag) ev.preventDefault(); }, { passive: false });
 
-  function beginDrag(e, b, ev) {
+  function beginDrag(e, b, ev, pressY) { // pressY: onde a marcação foi agarrada
     var r = e.getBoundingClientRect();
-    drag = { el: e, b: b, offset: ev.clientY - r.top, dur: toMin(b.end) - toMin(b.start), target: null, pid: ev.pointerId };
+    drag = { el: e, b: b, offset: pressY - r.top, dur: toMin(b.end) - toMin(b.start), target: null, pid: ev.pointerId, x: ev.clientX, y: ev.clientY, tag: el('span', 'cal-dragtime') };
+    grid.querySelector('.cal-times').appendChild(drag.tag);
     try { e.setPointerCapture(ev.pointerId); } catch (x) { /* ignora */ }
     e.classList.add('is-dragging');
     document.body.classList.add('cal-dragging');
@@ -313,6 +350,7 @@
     window.addEventListener('pointerup', onDragEnd);
     window.addEventListener('pointercancel', onDragCancel);
     onDragMove(ev);
+    requestAnimationFrame(autoScroll);
   }
   function colAt(x) {
     for (var i = 0; i < geo.cols.length; i++) {
@@ -324,22 +362,37 @@
   function onDragMove(ev) {
     if (!drag || ev.pointerId !== drag.pid) return;
     ev.preventDefault();
-    var col = colAt(ev.clientX) || geo.cols.filter(function (c) { return c.id === drag.b.staffId; })[0];
+    drag.x = ev.clientX; drag.y = ev.clientY;
+    placeDrag();
+  }
+  function placeDrag() {
+    var col = colAt(drag.x) || geo.cols.filter(function (c) { return c.id === drag.b.staffId; })[0];
     var r = col.el.getBoundingClientRect();
-    var m = geo.start + Math.round((ev.clientY - drag.offset - r.top) / ROW) * geo.step;
-    m = Math.max(geo.start, Math.min(geo.end - drag.dur, m));
+    var p = fit(drag.b, col.id, geo.start + (drag.y - drag.offset - r.top) / ROW * geo.step, drag.dur);
+    var m = p.m, top = ((m - geo.start) / geo.step) * ROW + 'px';
     if (col.el !== drag.el.parentNode) col.el.appendChild(drag.el);
-    drag.el.style.setProperty('top', ((m - geo.start) / geo.step) * ROW + 'px');
+    drag.el.style.setProperty('top', top);
+    drag.el.classList.toggle('is-blocked', !p.ok);
+    drag.tag.style.setProperty('top', top);
+    drag.tag.classList.toggle('is-blocked', !p.ok);
+    drag.tag.textContent = toTime(m);
     drag.el.querySelector('.cal-bk__time').textContent = toTime(m) + '–' + toTime(m + drag.dur);
-    drag.target = { staffId: col.id, time: toTime(m) };
-    // desliza a grelha quando se arrasta perto das margens
-    var sr = scroller.getBoundingClientRect();
-    if (ev.clientY < sr.top + 30) scroller.scrollTop -= 12; else if (ev.clientY > sr.bottom - 30) scroller.scrollTop += 12;
-    if (ev.clientX < sr.left + 30) scroller.scrollLeft -= 12; else if (ev.clientX > sr.right - 30) scroller.scrollLeft += 12;
+    drag.target = { staffId: col.id, time: toTime(m), ok: p.ok };
+  }
+  // desliza a grelha enquanto o dedo (ou o rato) estiver parado perto das margens
+  function autoScroll() {
+    if (!drag) return;
+    var sr = scroller.getBoundingClientRect(), top = Math.max(sr.top, 0) + 60, bottom = Math.min(sr.bottom, window.innerHeight) - 40;
+    var st = scroller.scrollTop, sl = scroller.scrollLeft;
+    if (drag.y < top) scroller.scrollTop -= 6; else if (drag.y > bottom) scroller.scrollTop += 6;
+    if (geo.cols.length > 1) { if (drag.x < sr.left + 30) scroller.scrollLeft -= 6; else if (drag.x > sr.right - 30) scroller.scrollLeft += 6; }
+    if (scroller.scrollTop !== st || scroller.scrollLeft !== sl) placeDrag();
+    requestAnimationFrame(autoScroll);
   }
   function endDragCommon() {
     var d = drag; drag = null;
-    d.el.classList.remove('is-dragging');
+    d.el.classList.remove('is-dragging', 'is-blocked');
+    d.tag.remove();
     document.body.classList.remove('cal-dragging');
     window.removeEventListener('pointermove', onDragMove);
     window.removeEventListener('pointerup', onDragEnd);
@@ -354,6 +407,7 @@
     var d = endDragCommon();
     var t = d.target;
     if (!t || (t.staffId === d.b.staffId && t.time === d.b.start)) { draw(); return; }
+    if (!t.ok) { notify('Não cabe às ' + t.time + ': esse espaço está ocupado.', 'error'); draw(); return; }
     var staff = staffName(t.staffId);
     confirmBox('Mudar a marcação?', d.b.customerName + ': ' + d.b.start + ' → ' + t.time + (t.staffId !== d.b.staffId ? ', com ' + staff : '') + '.', 'Mudar', function (ok) {
       if (!ok) { draw(); return; }
@@ -453,9 +507,13 @@
     if (b.status === 'pending') statusBtn('confirmed', 'Confirmar', 'a-btn--ok');
     if (active) {
       statusBtn('completed', 'Concluída', 'a-btn--ok');
+    }
+    if (canMove(b)) {
       var mv = el('button', 'a-btn a-btn--sm', 'Mudar horário'); mv.type = 'button';
       mv.addEventListener('click', function () { moveForm(d, b); mv.disabled = true; });
       actions.appendChild(mv);
+    }
+    if (active) {
       statusBtn('cancelled', 'Desmarcar', 'a-btn--danger', 'Desmarcar a marcação de ' + b.customerName + ' (' + b.start + ')? O horário fica livre. O cliente não é avisado automaticamente.');
     }
     if (b.status === 'completed') statusBtn('confirmed', 'Voltar a confirmada', '');
@@ -470,7 +528,7 @@
     f.appendChild(el('h3', '', 'Mudar para'));
     var r = el('div', 'a-row');
     var date = field('Dia', 'date', state.date);
-    var time = field('Hora', 'time', b.start); time.input.step = String(state.data.step * 60);
+    var time = field('Hora', 'time', b.start); time.input.step = String(SNAP * 60);
     var sel = select('Profissional', state.data.staff.filter(function (s) { return s.active; }).map(function (s) { return [s.id, s.name]; }), b.staffId);
     r.append(date.wrap, time.wrap, sel.wrap);
     f.appendChild(r);
@@ -520,7 +578,7 @@
     var f = el('form', 'a-form cal-form'); f.noValidate = true;
     var r = el('div', 'a-row');
     var date = field('Dia', 'date', data.date);
-    var tm = field('Hora', 'time', time); tm.input.step = String(data.step * 60);
+    var tm = field('Hora', 'time', time); tm.input.step = String(SNAP * 60);
     var sel = select('Profissional', activeStaff.map(function (s) { return [s.id, s.name]; }), staffId);
     r.append(date.wrap, tm.wrap, sel.wrap);
     f.appendChild(r);

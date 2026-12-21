@@ -224,6 +224,12 @@ code { background: var(--areia); padding: 0 0.3em; border-radius: 3px; }
 .cal-bk--short { flex-direction: row; align-items: center; gap: 0.4rem; }
 .cal-bk--short .cal-bk__svc, .cal-bk--short .cal-bk__tag { display: none; }
 .cal-bk.is-dragging { z-index: 6; opacity: 0.92; box-shadow: 0 10px 24px rgba(0,0,0,.28); outline: 2px solid var(--ouro); cursor: grabbing; }
+.cal-bk > * { flex: none; }
+.cal-bk--short .cal-bk__name { flex: 0 1 auto; }
+.cal-bk.is-movable { cursor: grab; }
+.cal-bk.is-dragging.is-blocked { outline-color: var(--erro); background: var(--erro-bg); color: var(--erro); }
+.cal-dragtime { position: absolute; right: 0; transform: translateY(-50%); z-index: 2; padding: 0.15rem 0.4rem; border-radius: 4px 0 0 4px; background: var(--ink); color: var(--ouro); font-weight: 800; font-size: 0.95rem; font-variant-numeric: tabular-nums; pointer-events: none; }
+.cal-dragtime.is-blocked { background: var(--erro); color: #fff; }
 body.cal-dragging, body.cal-dragging * { cursor: grabbing !important; }
 body.cal-dragging .cal-scroll { touch-action: none; }
 .cal-help { margin-top: 0.6rem; }

@@ -141,12 +141,15 @@ final class Calendar
             throw new ValidationException(['slot' => 'Indica um dia e uma hora válidos.']);
         }
         return $this->db->transaction(function (Database $db) use ($id, $date, $start, $staffId, $force) {
-            $b = $db->one('SELECT id, staff_id, status, total_duration_min FROM bookings WHERE id = ?', [$id]);
+            $b = $db->one('SELECT id, staff_id, status, ends_at, total_duration_min FROM bookings WHERE id = ?', [$id]);
             if ($b === null) {
                 throw new ValidationException(['form' => 'Marcação não encontrada.']);
             }
-            if (!in_array($b['status'], ['pending', 'confirmed'], true)) {
-                throw new ValidationException(['form' => 'Só é possível mudar marcações pendentes ou confirmadas.']);
+            // "Concluída" é usada no painel para aceitar: até à hora de fim, a marcação ainda pode mudar
+            $movable = in_array($b['status'], ['pending', 'confirmed'], true)
+                || ($b['status'] === 'completed' && Clock::fromDb((string) $b['ends_at']) > Clock::now());
+            if (!$movable) {
+                throw new ValidationException(['form' => 'Só é possível mudar marcações ativas que ainda não terminaram.']);
             }
             $db->lockRows('staff', array_values(array_unique([(int) $b['staff_id'], $staffId])));
             $serviceIds = array_values(array_filter(array_map(

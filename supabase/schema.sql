@@ -797,7 +797,7 @@ begin
   end if;
   select * into b from public.bookings where id = p_id for update;
   if b is null then return public._err(404, 'not_found', 'Marcação não encontrada.'); end if;
-  if b.status not in ('pending','confirmed') then return public._err(422, 'validation', 'Só é possível mudar marcações pendentes ou confirmadas.'); end if;
+  if b.status not in ('pending','confirmed') and not (b.status = 'completed' and b.ends_at > now()) then return public._err(422, 'validation', 'Só é possível mudar marcações ativas que ainda não terminaram.'); end if;
   if not exists (select 1 from public.staff where id = p_staff and is_active) then return public._err(422, 'validation', 'Escolhe um profissional ativo.'); end if;
   select coalesce(array_agg(service_id), '{}') into svc from public.booking_services where booking_id = p_id and service_id is not null;
   if cardinality(svc) > 0 and cardinality(public._eligible_staff(svc, p_staff)) = 0 then

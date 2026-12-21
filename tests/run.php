@@ -372,6 +372,22 @@ check(isset($e['email'], $e['maps_url'], $e['phone']), 'email, URL (javascript:)
 [$v, $e] = Settings::validate(['slot_step_min' => '0', 'max_advance_days' => '30'], 'marcacoes');
 check(isset($e['slot_step_min']) && !isset($e['max_advance_days']), 'limites numéricos validados');
 
+section('Calendário: encaixar uma marcação concluída numa folga');
+$mk = static fn (string $t, string $ph) => (int) $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => 'any', 'date' => '2026-12-15', 'time' => $t, 'phone' => $ph]), '10.4.0.1')['booking']['id'];
+$m1 = $mk('10:00', '965 555 551');
+$m1b = $bk->find($m1);
+$m2 = $mk('16:00', '965 555 552');
+$db->run("UPDATE bookings SET status = 'completed', staff_id = ? WHERE id = ?", [(int) $m1b['staff_id'], $m2]);
+$gap = Clock::toLocal((string) $m1b['ends_at'])->format('H:i');
+$res = $app->calendar->move($m2, '2026-12-15', $gap, (int) $m1b['staff_id'], true);
+eq($res['warnings'], [], 'concluída futura muda de hora');
+eq((string) $bk->find($m2)['starts_at'], (string) $m1b['ends_at'], 'fica encostada ao fim da anterior');
+eq((string) $bk->find($m2)['status'], 'completed', 'mantém o estado');
+eq(throws(fn () => $app->calendar->move($m2, '2026-12-15', '10:05', (int) $m1b['staff_id'], true)), SlotUnavailableException::class, 'não sobrepõe outra marcação');
+Clock::freeze(new DateTimeImmutable('2026-12-16 10:00', Clock::local()));
+eq(throws(fn () => $app->calendar->move($m2, '2026-12-17', '10:00', (int) $m1b['staff_id'], true)), ValidationException::class, 'concluída já terminada não muda');
+Clock::freeze(new DateTimeImmutable('2026-11-30 10:00', Clock::local()));
+
 section('Mostrar ou esconder a localização');
 check(!show_location($app->settings), 'localização escondida por omissão');
 $app->settings->save(['show_location' => '1']);
