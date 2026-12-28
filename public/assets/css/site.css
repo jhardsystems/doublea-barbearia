@@ -791,6 +791,22 @@ html { scrollbar-color: var(--gold) var(--bg-2); }
 .push-card p { margin-bottom: 0.9rem; }
 .push-card p:last-of-type { margin-bottom: 0; }
 .push-card .btn { margin-top: 0.9rem; }
+.install-slot { position: sticky; top: var(--header-h); z-index: 45; height: 0; }
+.install-card {
+  position: absolute; top: 0.6rem; left: var(--gutter); right: var(--gutter); max-width: 25rem; margin-left: auto;
+  display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; gap: 0.75rem; align-items: start; padding: 0.9rem;
+  background: var(--ink-2); color: var(--ink-text); border: 1px solid var(--ink-gold); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.install-card__icon { width: 3rem; height: 3rem; border-radius: 0.7rem; }
+.install-card p { margin: 0; font-size: 1rem; line-height: 1.4; }
+.install-card__title { font-weight: 700; }
+.install-card__close { width: 2.75rem; height: 2.75rem; margin: -0.5rem -0.5rem 0 0; background: none; border: 0; color: inherit; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.install-card__close:focus-visible { outline: 2px solid var(--ink-gold); outline-offset: -4px; }
+.install-card__actions { grid-column: 2 / -1; }
+@media (prefers-reduced-motion: no-preference) {
+  .install-card { animation: install-in 0.35s ease-out; }
+  @keyframes install-in { from { opacity: 0; transform: translateY(-1rem); } }
+}
 .app-page > .btn { margin-bottom: 2rem; }
 .app-steps { margin-bottom: 2.25rem; }
 .app-steps h2 { font-family: var(--f-text); font-size: var(--step-1); font-weight: 700; margin-bottom: 0.75rem; }

@@ -70,6 +70,7 @@ $canonical = absolute_url($page === 'home' ? '/' : ($page === 'servicos' ? '/ser
   <p class="demo-banner" role="note">Demonstração: dados da barbearia provisórios.</p>
   <?php endif; ?>
   <?= \DoubleA\View::partial('partials/header', ['settings' => $settings, 'page' => $page]) ?>
+  <?php if (pwa_enabled() && in_array($page, ['home', 'servicos', 'consultar'], true)): ?><?= \DoubleA\View::partial('partials/install-card') ?><?php endif; ?>
   <main id="conteudo" tabindex="-1">
     <?= $content ?>
   </main>

@@ -54,14 +54,21 @@
   if (reload) reload.addEventListener('click', function () { location.reload(); });
 
   // ---------- instalar ----------
+  var isPanel = script.hasAttribute('data-admin-key');
+  var INSTALLED_KEY = isPanel ? 'doublea-painel-instalado' : 'doublea-app-instalada';
+  var CLOSED_KEY = 'doublea-app-convite-fechado';
   document.documentElement.classList.toggle('is-app', standalone);
   document.querySelectorAll('[data-platform]').forEach(function (el) { el.hidden = standalone || el.getAttribute('data-platform') !== platform; });
   document.querySelectorAll('[data-installed]').forEach(function (el) { el.hidden = !standalone; });
   var installEvent = null;
   function toggleInstall(on) { document.querySelectorAll('[data-install]').forEach(function (b) { b.hidden = !on; }); }
-  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvent = e; toggleInstall(true); });
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault(); installEvent = e; toggleInstall(true);
+    write(INSTALLED_KEY, null); // o navegador só faz este pedido quando a app não está instalada
+    showCard();
+  });
   window.addEventListener('appinstalled', function () {
-    installEvent = null; toggleInstall(false);
+    installEvent = null; toggleInstall(false); write(INSTALLED_KEY, '1'); hideCard();
     document.querySelectorAll('[data-installed]').forEach(function (el) { el.hidden = false; });
   });
   document.addEventListener('click', function (e) {
@@ -70,6 +77,43 @@
     installEvent.prompt();
     installEvent = null; toggleInstall(false); // o navegador só deixa usar cada pedido uma vez
   });
+
+  // ---------- convite para instalar, ao abrir o site ----------
+  // No telemóvel aparece logo. O Chrome pode demorar a permitir a instalação com um toque
+  // (primeira visita): até lá, "Instalar" explica o caminho pelo menu. No computador só aparece
+  // quando o navegador permite instalar. No site, depois de fechado,
+  // volta passados 3 dias; na página "App e avisos" do painel aparece sempre.
+  var card = document.querySelector('[data-install-card]');
+  var cardText = card && card.querySelector('[data-install-text]');
+  var cardNow = card && card.querySelector('[data-install-now]');
+  var cardHow = card && card.querySelector('[data-install-how]');
+  var inApp = /Instagram|FBAN|FBAV|TikTok|musical_ly|Bytedance|; wv\)/i.test(ua);
+  function explain(text) { cardText.textContent = text; cardNow.hidden = true; cardHow.hidden = false; }
+  function showCard() {
+    if (!card || standalone) return;
+    if (!isPanel && Date.now() - Number(read(CLOSED_KEY) || 0) < 3 * 864e5) return;
+    if (installEvent) { cardNow.hidden = false; cardHow.hidden = true; }
+    card.hidden = false;
+  }
+  function rememberClosed() { if (!isPanel) write(CLOSED_KEY, String(Date.now())); }
+  function hideCard() { if (card) card.hidden = true; }
+  if (card) {
+    card.querySelector('[data-install-close]').addEventListener('click', function () { rememberClosed(); hideCard(); });
+    cardNow.addEventListener('click', function () {
+      if (!installEvent) { explain('Abre o menu ⋮ do Chrome e toca em "Instalar app" ou "Adicionar ao ecrã principal".'); return; }
+      var ev = installEvent;
+      installEvent = null; toggleInstall(false); hideCard();
+      ev.prompt();
+      ev.userChoice.then(function (c) { if (c.outcome !== 'accepted') rememberClosed(); });
+    });
+    if (platform !== 'computador' && !read(INSTALLED_KEY)) {
+      if (inApp) explain('Para instalares, abre este site no ' + (isIos ? 'Safari.' : 'Chrome.'));
+      else if (isIos) explain('No Safari, toca em Partilhar e depois em "Adicionar ao ecrã principal".');
+      else if (!('onbeforeinstallprompt' in window)) explain(cardText.textContent);
+      var check = navigator.getInstalledRelatedApps ? navigator.getInstalledRelatedApps() : Promise.resolve([]);
+      check.catch(function () { return []; }).then(function (apps) { if (apps.length === 0) showCard(); });
+    }
+  }
 
   // ---------- avisos ----------
   function keyBytes(b64) {

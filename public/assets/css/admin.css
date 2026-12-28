@@ -265,3 +265,19 @@ body.cal-dragging .cal-scroll { touch-action: none; }
 /* App e avisos */
 .a-app p:last-child { margin-bottom: 0; }
 .a-devices li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.5rem 0; border-top: 1px solid var(--pedra); }
+
+/* ---------- Convite para instalar o painel ---------- */
+.install-slot { position: sticky; top: 3.75rem; z-index: 4; height: 0; }
+.install-card {
+  position: absolute; top: 0.6rem; left: 1rem; right: 1rem; max-width: 25rem; margin-left: auto;
+  display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; gap: 0.75rem; align-items: start; padding: 0.9rem;
+  background: #15120d; color: var(--marfim); border: 1px solid var(--ouro); border-radius: 6px; box-shadow: 0 12px 30px rgba(0,0,0,.35);
+}
+.install-card__icon { width: 3rem; height: 3rem; border-radius: 0.7rem; }
+.install-card p { margin: 0; line-height: 1.4; }
+.install-card__title { font-weight: 700; }
+.install-card__close { width: 2.75rem; height: 2.75rem; margin: -0.5rem -0.5rem 0 0; background: none; border: 0; color: inherit; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.install-card :focus-visible { outline-color: var(--ouro); }
+.install-card__actions { grid-column: 2 / -1; }
+.a-btn--gold { background: var(--ouro); color: #000; border-color: var(--ouro); }
+.a-btn--gold:hover { background: #d9b05a; }

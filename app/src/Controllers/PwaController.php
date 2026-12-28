@@ -44,6 +44,8 @@ final class PwaController extends Controller
             'scope' => url('/'),
             'background_color' => '#0a0907',
             'theme_color' => '#0a0907',
+            // Permite ao site saber que já está instalado neste aparelho (não volta a sugerir a app).
+            'related_applications' => [['platform' => 'webapp', 'url' => absolute_url('app.webmanifest'), 'id' => url('/')]],
             'shortcuts' => [
                 ['name' => 'Marcar', 'url' => url('marcar')],
                 ['name' => 'Consultar marcação', 'url' => url('consultar')],

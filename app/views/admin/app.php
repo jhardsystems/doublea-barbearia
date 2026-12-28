@@ -8,7 +8,7 @@ use DoubleA\Csrf;
 ?>
 <h1>App e avisos</h1>
 
-<section class="a-card a-app">
+<section class="a-card a-app" id="instalar">
   <h2>Instalar o painel</h2>
   <p>O painel fica no ecrã principal, com ícone próprio, e abre sem a barra do navegador.</p>
   <div class="a-alert a-alert--success" data-installed hidden role="status">O painel já está instalado neste aparelho.</div>

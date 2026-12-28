@@ -62,6 +62,7 @@ if (pwa_enabled()) {
     </details>
   </header>
   <?php endif; ?>
+  <?php if (!empty($admin) && $nav === 'app' && pwa_enabled()): ?><?= View::partial('partials/install-card', ['painel' => true]) ?><?php endif; ?>
   <main id="conteudo" class="a-main" tabindex="-1">
     <?php foreach (($flash ?? []) as $f): ?>
       <div class="a-alert a-alert--<?= e($f['type']) ?>" role="<?= $f['type'] === 'error' ? 'alert' : 'status' ?>"><?= e($f['message']) ?></div>

@@ -9,6 +9,7 @@ Duas apps no mesmo domínio, sem loja de aplicações e sem serviços pagos:
 | Recebe aviso quando | a barbearia muda a hora ou o profissional, confirma, cancela ou faz um encaixe | um cliente marca ou cancela |
 
 ## Regras
+- Ao abrir o site (Início, Serviços e Consultar) aparece o convite para instalar. O navegador não deixa instalar sem um toque da pessoa. Fechado, volta passados 3 dias; não aparece dentro da app. No painel, o convite aparece sempre na página "App e avisos", até estar instalado.
 - O cliente liga os avisos no fim da marcação, na página da marcação ou em "Consultar marcação". Ficam ligados ao telemóvel + primeiro nome, por isso valem também para as marcações seguintes.
 - No calendário do painel, depois de mudar uma marcação, aparece se o cliente vai receber o aviso ou se é preciso falar com ele.
 - "Concluída" antes da hora continua a ser "Confirmada" para o cliente: não gera aviso repetido.

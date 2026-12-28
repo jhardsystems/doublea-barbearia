@@ -25,7 +25,7 @@
     <div class="app-steps" data-platform="ios">
       <h2>No iPhone</h2>
       <ol>
-        <li>Abre esta página no <strong>Safari</strong> e toca em <strong>Partilhar</strong> (o quadrado com a seta para cima).</li>
+        <li>Abre esta página no <strong>Safari</strong> e toca em <strong>Partilhar</strong> (o quadrado com a seta para cima). Se não o vires, está no menu <strong>•••</strong>.</li>
         <li>Escolhe <strong>Adicionar ao ecrã principal</strong> e confirma em <strong>Adicionar</strong>.</li>
         <li>Abre a app pelo ícone novo. Os avisos no iPhone só funcionam dentro da app, a partir do iOS 16.4.</li>
       </ol>

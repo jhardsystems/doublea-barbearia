@@ -51,7 +51,7 @@ $contact = $s->get('privacy_email') ?: $s->get('email');
 
     <h2>Cookies</h2>
     <p>Usamos apenas um cookie de sessão, estritamente necessário para o funcionamento do formulário de marcação e do painel de gestão (proteção contra pedidos forjados). Não usamos cookies de estatística, publicidade ou redes sociais, por isso não precisamos do teu consentimento para cookies. As fontes e imagens são servidas pelo próprio site, sem serviços de terceiros.</p>
-    <p>O teu navegador guarda também, só no teu aparelho (armazenamento local), as preferências que escolhes: o tema dia/noite, se pausaste as animações e se ligaste os avisos. A app guarda ainda os ficheiros do site (aspeto e letras) para abrir mais depressa; as tuas marcações não ficam guardadas no aparelho.</p>
+    <p>O teu navegador guarda também, só no teu aparelho (armazenamento local), as preferências que escolhes: o tema dia/noite, se pausaste as animações, se ligaste os avisos e se fechaste o convite para instalar a app. A app guarda ainda os ficheiros do site (aspeto e letras) para abrir mais depressa; as tuas marcações não ficam guardadas no aparelho.</p>
 
     <h2>Os teus direitos</h2>
     <p>Podes pedir acesso, retificação, apagamento ou limitação do tratamento dos teus dados, e opor-te ao tratamento baseado em interesse legítimo, através do contacto acima. Tens também o direito de apresentar reclamação à Comissão Nacional de Proteção de Dados (CNPD), em <a href="https://www.cnpd.pt" rel="noopener noreferrer">www.cnpd.pt</a>.</p>
