@@ -72,8 +72,11 @@
     document.querySelectorAll('[data-installed]').forEach(function (el) { el.hidden = false; });
   });
   document.addEventListener('click', function (e) {
-    var btn = e.target.closest && e.target.closest('[data-install]');
+    // [data-install-link] é uma ligação para a página da app: sem pedido do navegador (iPhone), segue para lá.
+    var btn = e.target.closest && e.target.closest('[data-install], [data-install-link]');
     if (!btn || !installEvent) return;
+    e.preventDefault();
+    hideCard();
     installEvent.prompt();
     installEvent = null; toggleInstall(false); // o navegador só deixa usar cada pedido uma vez
   });

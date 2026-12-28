@@ -361,10 +361,12 @@ html { scrollbar-color: var(--gold) var(--bg-2); }
 @media (hover: hover) { .next-slot:hover { border-color: var(--gold); transform: translateY(-3px); box-shadow: var(--shadow-sm); } }
 .next-slots__empty { color: var(--muted); margin-bottom: 1.5rem; max-width: 34rem; }
 .booth__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; }
+.booth__cta-group { display: grid; gap: 1.1rem; }
+.is-app [data-install-link] { display: none; }
 .booth__status { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1.4rem; font-size: 0.92rem; color: var(--muted); }
 .booth__status-note { font-size: 0.85rem; }
 @media (max-width: 29.9rem) {
-  .booth__actions .btn-push { flex: 1 1 100%; }
+  .booth__cta-group { flex: 1 1 100%; }
   .booth__actions .btn-push__cap { width: 100%; }
 }
 @media (min-width: 64rem) {

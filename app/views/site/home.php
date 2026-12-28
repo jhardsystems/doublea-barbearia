@@ -89,7 +89,10 @@ $contact = [
       <p class="next-slots__empty">Sem horas livres nos próximos dias para marcação online. Vê outros dias ao marcar ou contacta a barbearia.</p>
       <?php endif; ?>
       <div class="booth__actions">
-        <a class="btn-push booth__cta" href="<?= e(url('marcar')) ?>"><span class="btn-push__cap">Marcar agora</span></a>
+        <div class="booth__cta-group">
+          <a class="btn-push booth__cta" href="<?= e(url('marcar')) ?>"><span class="btn-push__cap">Marcar agora</span></a>
+          <?php if (pwa_enabled()): ?><a class="btn btn--line" href="<?= e(url('app')) ?>" data-install-link>Baixar a app</a><?php endif; ?>
+        </div>
         <a class="link-strong" href="<?= e(url('servicos')) ?>">Ver serviços e preços</a>
       </div>
       <p class="booth__status">
