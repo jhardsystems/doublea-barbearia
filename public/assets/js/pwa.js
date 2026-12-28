@@ -1,0 +1,187 @@
+// DoubleA — app instalável e avisos no telemóvel (site e painel). Sem dependências.
+//  [data-install]            botão "Instalar"; só aparece quando o navegador deixa instalar
+//  [data-platform="..."]     instruções por aparelho: ios, android, computador
+//  [data-push]               cartão para ligar/desligar avisos neste aparelho
+(function () {
+  'use strict';
+  var script = document.currentScript;
+  var BASE = script.getAttribute('data-base'); // termina em "/"
+  var ENDPOINT_KEY = 'doublea-avisos-endereco';
+  var ADMIN_KEY = 'doublea-avisos-painel';
+
+  var ua = navigator.userAgent;
+  var isIos = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var platform = isIos ? 'ios' : (/Android/.test(ua) ? 'android' : 'computador');
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  var supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+  function read(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+  function write(key, value) {
+    try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch (e) { /* sem armazenamento */ }
+  }
+  function post(url, body, csrf) {
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf || '' },
+      credentials: 'same-origin',
+      body: JSON.stringify(body),
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) throw new Error(data.message || 'Não foi possível concluir. Recarrega a página e tenta novamente.');
+        return data;
+      });
+    });
+  }
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register(BASE + 'sw.js', { scope: BASE }).catch(function (e) { console.warn('App:', e); });
+  }
+  function currentSub() {
+    if (!supported) return Promise.resolve(null);
+    return navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); });
+  }
+
+  // O navegador pode trocar o endereço do aparelho: informa o servidor para os avisos não se perderem.
+  if (supported && Notification.permission === 'granted' && read(ENDPOINT_KEY)) {
+    currentSub().then(function (sub) {
+      var old = read(ENDPOINT_KEY);
+      if (!sub || sub.endpoint === old) return;
+      return post(BASE + 'api/avisos/renovar', { old: old, subscription: sub.toJSON() }).then(function () { write(ENDPOINT_KEY, sub.endpoint); });
+    }).catch(function () { /* volta a tentar na próxima visita */ });
+  }
+
+  var reload = document.querySelector('[data-reload]');
+  if (reload) reload.addEventListener('click', function () { location.reload(); });
+
+  // ---------- instalar ----------
+  document.documentElement.classList.toggle('is-app', standalone);
+  document.querySelectorAll('[data-platform]').forEach(function (el) { el.hidden = standalone || el.getAttribute('data-platform') !== platform; });
+  document.querySelectorAll('[data-installed]').forEach(function (el) { el.hidden = !standalone; });
+  var installEvent = null;
+  function toggleInstall(on) { document.querySelectorAll('[data-install]').forEach(function (b) { b.hidden = !on; }); }
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvent = e; toggleInstall(true); });
+  window.addEventListener('appinstalled', function () {
+    installEvent = null; toggleInstall(false);
+    document.querySelectorAll('[data-installed]').forEach(function (el) { el.hidden = false; });
+  });
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('[data-install]');
+    if (!btn || !installEvent) return;
+    installEvent.prompt();
+    installEvent = null; toggleInstall(false); // o navegador só deixa usar cada pedido uma vez
+  });
+
+  // ---------- avisos ----------
+  function keyBytes(b64) {
+    var raw = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw, function (c) { return c.charCodeAt(0); });
+  }
+  function sameKey(sub, bytes) {
+    var k = sub.options && sub.options.applicationServerKey;
+    if (!k) return true;
+    k = new Uint8Array(k);
+    return k.length === bytes.length && k.every(function (v, i) { return v === bytes[i]; });
+  }
+  function subscribe(key) {
+    var bytes = keyBytes(key);
+    return navigator.serviceWorker.ready.then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (sub) {
+        if (sub && sameKey(sub, bytes)) return sub;
+        return (sub ? sub.unsubscribe() : Promise.resolve()).then(function () {
+          return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+        });
+      });
+    });
+  }
+
+  function mount(card) {
+    var admin = card.hasAttribute('data-admin');
+    var api = BASE + (admin ? 'admin/api/avisos' : 'api/avisos');
+    var csrf = card.getAttribute('data-csrf');
+    var status = card.querySelector('[data-push-status]');
+    var on = card.querySelector('[data-push-on]');
+    var off = card.querySelector('[data-push-off]');
+    var test = card.querySelector('[data-push-test]');
+    var helpIos = card.querySelector('[data-push-ios]');
+
+    function show(state, message) {
+      card.setAttribute('data-state', state);
+      status.textContent = message;
+      on.hidden = state !== 'off';
+      off.hidden = state !== 'on';
+      if (test) test.hidden = state !== 'on';
+      if (helpIos) helpIos.hidden = state !== 'ios';
+    }
+    function showOn() { show('on', 'Avisos ligados neste aparelho.'); }
+    function showOff() { show('off', card.getAttribute('data-text')); }
+    function showBlocked() { show('blocked', 'As notificações deste site estão bloqueadas. Autoriza-as nas definições do navegador ou do telemóvel e volta aqui.'); }
+    function busy(btn, promise) {
+      btn.disabled = true;
+      return promise.catch(function (e) {
+        if (Notification.permission === 'denied') showBlocked();
+        else status.textContent = e && e.message && e.name === 'Error' ? e.message : 'Não foi possível ligar os avisos neste aparelho. Verifica a ligação e tenta novamente.';
+      }).then(function () { btn.disabled = false; });
+    }
+    function send(sub) {
+      var body = { subscription: sub.toJSON() };
+      if (card.getAttribute('data-ref')) { body.ref = card.getAttribute('data-ref'); body.token = card.getAttribute('data-token'); }
+      return post(api, body, csrf).then(function () {
+        write(ENDPOINT_KEY, sub.endpoint);
+        write(admin ? ADMIN_KEY : 'doublea-avisos-cliente', '1');
+        showOn();
+      });
+    }
+
+    if (!supported) {
+      if (isIos && !standalone) show('ios', 'No iPhone, os avisos funcionam depois de instalares a app.');
+      else show('unsupported', 'Este navegador não permite avisos. Experimenta o Chrome no Android ou a app instalada no iPhone.');
+      return;
+    }
+    on.addEventListener('click', function () {
+      busy(on, Notification.requestPermission().then(function (p) {
+        if (p === 'denied') { showBlocked(); return; }
+        if (p !== 'granted') { showOff(); return; }
+        return subscribe(card.getAttribute('data-key')).then(send);
+      }));
+    });
+    off.addEventListener('click', function () {
+      busy(off, currentSub().then(function (sub) {
+        return (sub ? post(api + '/desligar', { endpoint: sub.endpoint }, csrf) : Promise.resolve()).then(function () {
+          write(admin ? ADMIN_KEY : 'doublea-avisos-cliente', null);
+          showOff();
+        });
+      }));
+    });
+    if (test) test.addEventListener('click', function () {
+      busy(test, currentSub().then(function (sub) {
+        return post(api + '/teste', { endpoint: sub ? sub.endpoint : '' }, csrf);
+      }).then(function () { status.textContent = 'Aviso de teste enviado. Deve aparecer dentro de segundos.'; }));
+    });
+
+    if (Notification.permission === 'denied') { showBlocked(); return; }
+    showOff();
+    // Já autorizou antes: liga também esta marcação sem voltar a perguntar
+    if (Notification.permission === 'granted' && read(admin ? ADMIN_KEY : 'doublea-avisos-cliente') === '1') {
+      busy(on, subscribe(card.getAttribute('data-key')).then(send));
+    }
+  }
+
+  window.DoubleaPush = { mount: mount };
+  document.querySelectorAll('[data-push]').forEach(mount);
+
+  // Painel: em cada sessão nova confirma que este aparelho continua ligado à conta
+  var adminKey = script.getAttribute('data-admin-key');
+  var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+  if (adminKey && csrfMeta && supported && Notification.permission === 'granted' && read(ADMIN_KEY) === '1' && !document.querySelector('[data-push]')) {
+    var done = null;
+    try { done = sessionStorage.getItem(ADMIN_KEY); } catch (e) { /* sem armazenamento */ }
+    if (done !== csrfMeta.content) {
+      subscribe(adminKey).then(function (sub) {
+        return post(BASE + 'admin/api/avisos', { subscription: sub.toJSON() }, csrfMeta.content).then(function () {
+          write(ENDPOINT_KEY, sub.endpoint);
+          try { sessionStorage.setItem(ADMIN_KEY, csrfMeta.content); } catch (e) { /* sem armazenamento */ }
+        });
+      }).catch(function () { /* tenta na próxima página */ });
+    }
+  }
+})();

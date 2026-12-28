@@ -6,6 +6,8 @@ namespace DoubleA\Controllers;
 use DoubleA\BookingService;
 use DoubleA\Clock;
 use DoubleA\HttpException;
+use DoubleA\Notifier;
+use DoubleA\WebPush;
 
 /** Páginas públicas. */
 final class SiteController extends Controller
@@ -154,6 +156,7 @@ final class SiteController extends Controller
             'title' => 'Marcar',
             'description' => 'Marca online na barbearia DoubleA, em Braga. Escolhe o serviço, a data e a hora — sem criar conta.',
             'bodyClass' => 'is-booking',
+            'pushKey' => $this->app->notifier->publicKey(),
         ]);
     }
 
@@ -208,6 +211,7 @@ final class SiteController extends Controller
             'booking' => $booking,
             'token' => $token,
             'canCancel' => $this->app->bookings->customerCanCancel($booking),
+            'pushKey' => $this->app->notifier->publicKey(),
         ]);
     }
 
@@ -217,6 +221,7 @@ final class SiteController extends Controller
         $this->requireCsrf();
         [$booking, $token] = $this->bookingFromRequest($p);
         if ($this->app->bookings->cancelByCustomer($booking)) {
+            $this->app->notifier->bookingCancelledByCustomer($booking);
             \DoubleA\Session::flash('success', 'A tua marcação foi cancelada. O horário ficou livre para outra pessoa.');
         } else {
             \DoubleA\Session::flash('error', 'Já não é possível cancelar esta marcação online. Contacta a barbearia.');
@@ -259,6 +264,7 @@ final class SiteController extends Controller
             'description' => 'Consulta ou cancela a tua marcação na barbearia DoubleA com o teu telemóvel e o teu primeiro nome.',
             'lookup' => $l,
             'bookings' => $bookings,
+            'pushKey' => $l === null ? null : $this->app->notifier->publicKey(),
         ]);
     }
 
@@ -300,6 +306,7 @@ final class SiteController extends Controller
         if ($l === null || !in_array($id, $l['ids'], true) || ($b = $this->app->bookings->find($id)) === null) {
             \DoubleA\Session::flash('error', 'A consulta expirou. Volta a indicar o telemóvel e o nome.');
         } elseif ($this->app->bookings->cancelByCustomer($b)) {
+            $this->app->notifier->bookingCancelledByCustomer($b);
             \DoubleA\Session::flash('success', 'A marcação ' . $b['reference'] . ' foi cancelada. O horário ficou livre para outra pessoa.');
         } else {
             \DoubleA\Session::flash('error', 'Já não é possível cancelar esta marcação online. Contacta a barbearia.');
@@ -312,6 +319,42 @@ final class SiteController extends Controller
         $this->requireCsrf();
         \DoubleA\Session::forget('lookup');
         header('Location: ' . url('consultar'), true, 303);
+    }
+
+    // ---------------- Avisos no telemóvel ----------------
+
+    /** Liga este aparelho aos avisos do cliente: com a ligação da marcação ou com uma consulta aberta. */
+    public function pushSubscribe(): void
+    {
+        $this->requireCsrf();
+        $in = $this->jsonBody() ?? [];
+        $sub = WebPush::parseSubscription($in['subscription'] ?? null);
+        $audience = null;
+        if (is_string($in['ref'] ?? null) && is_string($in['token'] ?? null)) {
+            $b = $this->app->bookings->findByToken($in['ref'], $in['token']);
+            $audience = $b === null ? null : Notifier::customerAudience((string) $b['customer_phone'], (string) $b['customer_name']);
+        } elseif (($l = $this->lookupSession()) !== null) {
+            $audience = Notifier::customerAudience($l['phone'], $l['name']);
+        }
+        if ($sub === null || $audience === null || !$this->app->notifier->ready()) {
+            $this->json(['error' => 'validation', 'message' => $audience === null
+                ? 'Procura primeiro a tua marcação para ligar os avisos.'
+                : 'Este navegador não permitiu ligar os avisos.'], 422);
+            return;
+        }
+        $this->app->notifier->subscribe($audience, $sub, (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+        $this->json(['ok' => true]);
+    }
+
+    /** Desliga os avisos de cliente deste aparelho. */
+    public function pushUnsubscribe(): void
+    {
+        $this->requireCsrf();
+        $endpoint = $this->jsonBody()['endpoint'] ?? null;
+        if (is_string($endpoint) && $this->app->notifier->ready()) {
+            $this->app->notifier->unsubscribe('c', hash('sha256', $endpoint));
+        }
+        $this->json(['ok' => true]);
     }
 
     /** @param array<string,string> $p */

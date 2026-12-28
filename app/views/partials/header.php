@@ -6,6 +6,9 @@ $links = [
     'duvidas' => ['Dúvidas', url('/') . '#duvidas'],
     'consultar' => ['Consultar marcação', url('consultar')],
 ];
+if (pwa_enabled()) {
+    $links['app'] = ['App', url('app')];
+}
 ?>
 <header class="site-header" data-header>
   <div class="site-header__inner">

@@ -8,12 +8,14 @@ use DoubleA\BookingService;
 use DoubleA\Clock;
 use DoubleA\Csrf;
 use DoubleA\HttpException;
+use DoubleA\Notifier;
 use DoubleA\Session;
 use DoubleA\Settings;
 use DoubleA\SlotUnavailableException;
 use DoubleA\TimeOff;
 use DoubleA\ValidationException;
 use DoubleA\Validator;
+use DoubleA\WebPush;
 
 /** Painel administrativo. Todas as ações exigem sessão de administrador; todos os POST exigem token CSRF. */
 final class AdminController extends Controller
@@ -92,6 +94,11 @@ final class AdminController extends Controller
     public function logout(): void
     {
         $this->requireCsrf();
+        // sair neste aparelho também desliga os avisos dele (têm nomes de clientes)
+        $endpoint = Session::get('push_endpoint');
+        if (is_string($endpoint) && $this->app->notifier->ready()) {
+            $this->app->notifier->unsubscribe('a', $endpoint);
+        }
         Session::logout();
         Session::flash('success', 'Sessão terminada.');
         $this->redirect('admin/entrar');
@@ -215,20 +222,35 @@ final class AdminController extends Controller
             if (!ctype_digit($staff)) {
                 throw new ValidationException(['staff_id' => 'Escolhe o profissional.']);
             }
+            $before = $this->app->bookings->find((int) $p['id']);
             $res = $this->app->calendar->move((int) $p['id'], $this->post('date'), $this->post('time'), (int) $staff, $this->post('force') === '1');
+            if ($res['warnings'] === [] && $before !== null) {
+                $res['notified'] = $this->app->notifier->bookingMoved($before, (array) $this->app->bookings->find((int) $p['id']));
+            }
             $this->json($res, $res['warnings'] !== [] ? 202 : 200);
         }, true);
+    }
+
+    /** Muda o estado e avisa o cliente. @return array{0: ?string, 1: bool} [erro, cliente avisado] */
+    private function changeStatus(int $id, string $to): array
+    {
+        $before = $this->app->bookings->find($id);
+        $err = $this->app->bookings->changeStatus($id, $to);
+        if ($err !== null || $before === null) {
+            return [$err, false];
+        }
+        return [null, $this->app->notifier->bookingStatusChanged($before, (array) $this->app->bookings->find($id))];
     }
 
     /** @param array<string,string> $p */
     public function calendarStatus(array $p): void
     {
         $this->api(function () use ($p) {
-            $err = $this->app->bookings->changeStatus((int) $p['id'], $this->post('status'));
+            [$err, $notified] = $this->changeStatus((int) $p['id'], $this->post('status'));
             if ($err !== null) {
                 throw new ValidationException(['status' => $err]);
             }
-            $this->json(['ok' => true]);
+            $this->json(['ok' => true, 'notified' => $notified]);
         }, true);
     }
 
@@ -245,6 +267,9 @@ final class AdminController extends Controller
                 'notes' => $this->post('notes'),
             ];
             $res = $this->app->calendar->walkIn($in, $this->post('force') === '1');
+            if (isset($res['booking'])) {
+                $res['notified'] = $this->app->notifier->bookingAdded((array) $this->app->bookings->find((int) $res['booking']['id']));
+            }
             $this->json($res, $res['warnings'] !== [] ? 202 : 201);
         }, true);
     }
@@ -266,10 +291,10 @@ final class AdminController extends Controller
     {
         $this->protect(function () use ($p) {
             $id = (int) $p['id'];
-            $err = $this->app->bookings->changeStatus($id, $this->post('status'));
+            [$err, $notified] = $this->changeStatus($id, $this->post('status'));
             $ret = $this->post('return');
             $dest = preg_match('~^admin(\?[a-z0-9=&_%-]*)?$~i', $ret) ? $ret : 'admin/marcacoes/' . $id;
-            $this->back($dest, $err ? 'error' : 'success', $err ?? 'Estado da marcação atualizado.');
+            $this->back($dest, $err ? 'error' : 'success', $err ?? ('Estado da marcação atualizado.' . ($notified ? ' O cliente vai receber um aviso.' : '')));
         }, true);
     }
 
@@ -285,6 +310,70 @@ final class AdminController extends Controller
             }
             $this->app->db->update('bookings', ['admin_notes' => $notes === '' ? null : $notes, 'updated_at' => Clock::nowDb()], ['id' => $id]);
             $this->back('admin/marcacoes/' . $id, 'success', 'Notas guardadas.');
+        }, true);
+    }
+
+    // ---------------- App e avisos ----------------
+
+    public function app(): void
+    {
+        $this->protect(function () {
+            $key = $this->app->notifier->publicKey();
+            $this->page('app', [
+                'title' => 'App e avisos',
+                'nav' => 'app',
+                'pushKey' => $key,
+                'devices' => $key === null ? [] : $this->app->notifier->devices(Notifier::adminAudience((int) $this->admin['id'])),
+            ]);
+        });
+    }
+
+    /** @param array<string,string> $p */
+    public function deviceDelete(array $p): void
+    {
+        $this->protect(function () use ($p) {
+            if ($this->app->notifier->ready()) {
+                $this->app->notifier->removeDevice(Notifier::adminAudience((int) $this->admin['id']), (int) $p['id']);
+            }
+            $this->back('admin/app', 'success', 'Esse aparelho deixou de receber avisos.');
+        }, true);
+    }
+
+    public function pushSubscribe(): void
+    {
+        $this->api(function () {
+            $sub = WebPush::parseSubscription($this->jsonBody()['subscription'] ?? null);
+            if ($sub === null || !$this->app->notifier->ready()) {
+                throw new ValidationException(['form' => 'Este navegador não permitiu ligar os avisos.']);
+            }
+            $this->app->notifier->subscribe(Notifier::adminAudience((int) $this->admin['id']), $sub, (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+            Session::set('push_endpoint', hash('sha256', $sub['endpoint']));
+            $this->json(['ok' => true]);
+        }, true);
+    }
+
+    public function pushUnsubscribe(): void
+    {
+        $this->api(function () {
+            $endpoint = $this->jsonBody()['endpoint'] ?? null;
+            if (is_string($endpoint) && $this->app->notifier->ready()) {
+                $this->app->notifier->unsubscribe('a', hash('sha256', $endpoint));
+            }
+            Session::forget('push_endpoint');
+            $this->json(['ok' => true]);
+        }, true);
+    }
+
+    public function pushTest(): void
+    {
+        $this->api(function () {
+            $endpoint = $this->jsonBody()['endpoint'] ?? null;
+            $sent = is_string($endpoint) && $this->app->notifier->ready()
+                && $this->app->notifier->test(Notifier::adminAudience((int) $this->admin['id']), hash('sha256', $endpoint));
+            if (!$sent) {
+                throw new ValidationException(['form' => 'Liga primeiro os avisos neste aparelho.']);
+            }
+            $this->json(['ok' => true]);
         }, true);
     }
 

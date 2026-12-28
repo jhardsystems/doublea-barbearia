@@ -120,3 +120,24 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_rl_lookup ON rate_limits(bucket, key_hash, created_at);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  audience      TEXT NOT NULL,
+  endpoint_hash TEXT NOT NULL,
+  endpoint      TEXT NOT NULL,
+  p256dh        TEXT NOT NULL,
+  auth          TEXT NOT NULL,
+  device        TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL,
+  UNIQUE (audience, endpoint_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_push_endpoint ON push_subscriptions(endpoint_hash);
+
+CREATE TABLE IF NOT EXISTS push_keys (
+  id          INTEGER PRIMARY KEY,
+  public_key  TEXT NOT NULL,
+  private_key TEXT NOT NULL,
+  created_at  TEXT NOT NULL
+);

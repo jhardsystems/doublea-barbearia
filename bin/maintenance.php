@@ -22,6 +22,7 @@ $app = new App();
 $months = max(1, $app->settings->int('data_retention_months'));
 $anon = $app->bookings->anonymizeOlderThan($months);
 $purged = $app->limiter->purgeOlderThan(2 * 86400);
+$app->notifier->purgeCustomers($months);
 $msg = sprintf('Manutenção: %d marcações anonimizadas (> %d meses), %d registos de tentativas removidos.', $anon, $months, $purged);
 app_log('info', $msg);
 echo $msg . "\n";

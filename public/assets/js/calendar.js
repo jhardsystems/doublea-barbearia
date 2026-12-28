@@ -68,7 +68,7 @@
   function notify(msg, type) {
     toast.textContent = msg; toast.className = 'cal-toast cal-toast--' + (type || 'ok'); toast.hidden = false;
     live.textContent = msg;
-    clearTimeout(toastTimer); toastTimer = setTimeout(function () { toast.hidden = true; }, 4200);
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { toast.hidden = true; }, 6000);
   }
 
   // ---------- estrutura ----------
@@ -414,6 +414,11 @@
       doMove(d.b, state.date, t.time, t.staffId, false);
     });
   }
+  // Diz ao barbeiro se o cliente recebe o aviso na app ou se é preciso contactá-lo
+  function notifiedText(r) {
+    if (!r.data || typeof r.data.notified !== 'boolean') return '';
+    return r.data.notified ? ' O cliente vai receber um aviso.' : ' O cliente não tem avisos ligados: fala com ele.';
+  }
   function staffName(id) { var s = state.data.staff.filter(function (x) { return x.id === id; })[0]; return s ? s.name : ''; }
 
   function doMove(b, date, time, staffId, force, after) {
@@ -425,7 +430,7 @@
         return;
       }
       if (r.status !== 200) { notify(errMsg(r), 'error'); draw(); return; }
-      notify('Marcação de ' + b.customerName + ' mudada para ' + (date !== state.date ? date.split('-').reverse().join('/') + ' ' : '') + time + '.');
+      notify('Marcação de ' + b.customerName + ' mudada para ' + (date !== state.date ? date.split('-').reverse().join('/') + ' ' : '') + time + '.' + notifiedText(r));
       if (after) after();
       load();
     }, function () { notify('Sem ligação. A marcação não foi mudada.', 'error'); draw(); });
@@ -496,7 +501,7 @@
           api.status(b.id, to).then(function (r) {
             if (r.status !== 200) { btn.disabled = false; notify(errMsg(r), 'error'); return; }
             d.dlg.close();
-            notify(to === 'cancelled' ? 'Marcação de ' + b.customerName + ' desmarcada. O horário ficou livre.' : 'Estado atualizado.');
+            notify(to === 'cancelled' ? 'Marcação de ' + b.customerName + ' desmarcada. O horário ficou livre.' + notifiedText(r) : 'Estado atualizado.' + (r.data.notified ? notifiedText(r) : ''));
             load();
           }, function () { btn.disabled = false; notify('Sem ligação. Nada foi alterado.', 'error'); });
         };
@@ -637,7 +642,7 @@
         }
         if (r.status !== 201) { err.hidden = false; err.className = 'a-error'; err.textContent = errMsg(r); return; }
         d.dlg.close();
-        notify('Encaixe de ' + name.input.value.trim() + ' às ' + tm.input.value.slice(0, 5) + ' feito.');
+        notify('Encaixe de ' + name.input.value.trim() + ' às ' + tm.input.value.slice(0, 5) + ' feito.' + (r.data.notified ? notifiedText(r) : ''));
         if (date.input.value !== state.date) go(date.input.value); else load();
       }, function () { submit.disabled = false; err.hidden = false; err.textContent = 'Sem ligação. O encaixe não foi feito.'; });
     };

@@ -1,0 +1,5 @@
+# Configuração mínima para openssl_pkey_new() em servidores sem openssl.cnf (ver WebPush::newKeys)
+[req]
+default_bits = 2048
+distinguished_name = dn
+[dn]

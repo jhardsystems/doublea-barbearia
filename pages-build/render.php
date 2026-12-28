@@ -42,6 +42,7 @@ Env::set('DB_SQLITE_PATH', $dbRel);
 Env::set('APP_BASE_PATH', rtrim((string) $base, '/'));
 Env::set('APP_URL', rtrim((string) $siteUrl, '/'));
 Env::set('APP_KEY', 'pages-build-only');
+Env::set('PWA_ENABLED', 'false'); // sem servidor não há avisos nem página da app
 
 $data = json_decode((string) file_get_contents($dataFile), true, 32, JSON_THROW_ON_ERROR);
 $db = Database::fromEnv();

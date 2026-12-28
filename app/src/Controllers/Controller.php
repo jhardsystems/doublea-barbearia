@@ -35,6 +35,16 @@ abstract class Controller
         header('Location: ' . url($path), true, $status);
     }
 
+    /** Corpo JSON do pedido, ou null se não for JSON válido. @return array<string,mixed>|null */
+    protected function jsonBody(): ?array
+    {
+        if (!str_starts_with(strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? '')), 'application/json')) {
+            return null;
+        }
+        $in = json_decode((string) file_get_contents('php://input', false, null, 0, 20000), true, 8);
+        return is_array($in) ? $in : null;
+    }
+
     protected function requireCsrf(): void
     {
         $token = $_POST['_csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null);

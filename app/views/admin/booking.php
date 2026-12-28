@@ -53,7 +53,7 @@ $labels = ['confirmed' => 'Confirmar', 'completed' => 'Marcar como concluída', 
     </form>
     <?php endforeach; ?>
   </div>
-  <p class="a-muted a-small">O cliente vê o estado atualizado na ligação da marcação. Não é enviada nenhuma mensagem automática.</p>
+  <p class="a-muted a-small">O cliente vê o estado atualizado na ligação da marcação. Se tiver os avisos ligados na app, recebe também uma notificação.</p>
   <?php endif; ?>
 </section>
 

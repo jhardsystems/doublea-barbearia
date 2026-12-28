@@ -8,7 +8,7 @@ if (!show_location($settings)) {
     $desc = str_replace([', em Braga', ' em Braga'], '', $desc);
 }
 $page = $page ?? '';
-$canonical = absolute_url($page === 'home' ? '/' : ($page === 'servicos' ? '/servicos' : ($page === 'marcar' ? '/marcar' : ($page === 'privacidade' ? '/privacidade' : ($page === 'consultar' ? '/consultar' : '/')))));
+$canonical = absolute_url($page === 'home' ? '/' : ($page === 'servicos' ? '/servicos' : ($page === 'marcar' ? '/marcar' : ($page === 'privacidade' ? '/privacidade' : ($page === 'consultar' ? '/consultar' : ($page === 'app' ? '/app' : '/'))))));
 ?><!doctype html>
 <html lang="pt-PT" class="no-js">
 <head>
@@ -33,6 +33,12 @@ $canonical = absolute_url($page === 'home' ? '/' : ($page === 'servicos' ? '/ser
   <meta name="theme-color" content="#f1ece1" media="(prefers-color-scheme: light)" data-theme-color="dia">
   <meta name="theme-color" content="#0a0907" media="(prefers-color-scheme: dark)" data-theme-color="noite">
   <link rel="icon" href="<?= e(url('favicon.svg')) ?>" type="image/svg+xml">
+  <?php if (pwa_enabled()): ?>
+  <link rel="manifest" href="<?= e(url('app.webmanifest')) ?>">
+  <link rel="apple-touch-icon" href="<?= e(asset('icons/app-180.png')) ?>">
+  <meta name="apple-mobile-web-app-title" content="<?= e($biz) ?>">
+  <script src="<?= e(asset('js/pwa.js')) ?>" data-base="<?= e(url('/')) ?>" defer></script>
+  <?php endif; ?>
   <link rel="preload" href="<?= e(url('assets/fonts/big-shoulders-latin-wght.woff2')) ?>" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="<?= e(url('assets/fonts/atkinson-next-latin-wght.woff2')) ?>" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="<?= e(asset('css/site.css')) ?>">

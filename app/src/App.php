@@ -5,6 +5,7 @@ namespace DoubleA;
 
 use DoubleA\Controllers\AdminController;
 use DoubleA\Controllers\ApiController;
+use DoubleA\Controllers\PwaController;
 use DoubleA\Controllers\SiteController;
 
 /** Contentor simples de serviços + encaminhamento de pedidos. */
@@ -17,6 +18,7 @@ final class App
     public readonly BookingService $bookings;
     public readonly Auth $auth;
     public readonly Calendar $calendar;
+    public readonly Notifier $notifier;
 
     public function __construct(?Database $db = null)
     {
@@ -27,6 +29,7 @@ final class App
         $this->bookings = new BookingService($this->db, $this->settings, $this->availability, $this->limiter);
         $this->auth = new Auth($this->db, $this->limiter);
         $this->calendar = new Calendar($this->db, $this->settings, $this->availability, $this->bookings);
+        $this->notifier = new Notifier($this->db);
     }
 
     /** @return list<array{0:string,1:string,2:array{0:class-string,1:string}}> */
@@ -35,6 +38,7 @@ final class App
         $s = SiteController::class;
         $api = ApiController::class;
         $a = AdminController::class;
+        $pwa = PwaController::class;
         return [
             ['GET', '/', [$s, 'home']],
             ['GET', '/servicos', [$s, 'services']],
@@ -53,6 +57,21 @@ final class App
             ['GET', '/api/marcacao/dias', [$api, 'days']],
             ['GET', '/api/marcacao/horarios', [$api, 'slots']],
             ['POST', '/api/marcacao', [$api, 'create']],
+
+            ['GET', '/app', [$pwa, 'install']],
+            ['GET', '/offline', [$pwa, 'offline']],
+            ['GET', '/sw\.js', [$pwa, 'serviceWorker']],
+            ['GET', '/app\.webmanifest', [$pwa, 'siteManifest']],
+            ['GET', '/painel\.webmanifest', [$pwa, 'adminManifest']],
+            ['POST', '/api/avisos', [$s, 'pushSubscribe']],
+            ['POST', '/api/avisos/desligar', [$s, 'pushUnsubscribe']],
+            ['POST', '/api/avisos/renovar', [$pwa, 'renew']],
+
+            ['GET', '/admin/app', [$a, 'app']],
+            ['POST', '/admin/app/aparelhos/(?<id>\d+)/apagar', [$a, 'deviceDelete']],
+            ['POST', '/admin/api/avisos', [$a, 'pushSubscribe']],
+            ['POST', '/admin/api/avisos/desligar', [$a, 'pushUnsubscribe']],
+            ['POST', '/admin/api/avisos/teste', [$a, 'pushTest']],
 
             ['GET', '/admin/entrar', [$a, 'loginForm']],
             ['POST', '/admin/entrar', [$a, 'login']],
@@ -133,6 +152,8 @@ final class App
                 throw $e;
             }
             $this->renderError(500, $path);
+        } finally {
+            $this->notifier->flush();
         }
     }
 

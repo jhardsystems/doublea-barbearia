@@ -44,7 +44,12 @@
     return s;
   }
   function save() { try { sessionStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* modo privado */ } }
-  function load() { try { return JSON.parse(sessionStorage.getItem(STORE_KEY)); } catch (e) { return null; } }
+  function load() {
+    try {
+      var s = JSON.parse(sessionStorage.getItem(STORE_KEY));
+      return s && s.step !== 'done' ? s : null;
+    } catch (e) { return null; }
+  }
   function clearStore() { try { sessionStorage.removeItem(STORE_KEY); } catch (e) { /* */ } }
 
   function money(cents) {
@@ -116,7 +121,8 @@
       }
     }
     state.step = step;
-    save();
+    // depois de concluir não se guarda nada: a próxima marcação começa do início
+    if (step !== 'done') save();
     $all('[data-panel]').forEach(function (p) {
       var on = p.getAttribute('data-panel') === step;
       p.hidden = !on;
@@ -669,6 +675,7 @@
         ]),
         h('div', { class: 'manage-link' }, [input, copyBtn]),
       ]),
+      pushCard(res),
       h('div', { class: 'done__actions' }, [
         h('a', { class: 'btn btn--gold', href: res.manageUrl, text: 'Ver a minha marcação' }),
         h('a', { class: 'btn btn--line-dark', href: res.icsUrl, text: 'Adicionar ao calendário' }),
@@ -679,6 +686,18 @@
     var url = new URL(window.location.href);
     url.searchParams.delete('passo');
     history.replaceState({ step: 'done' }, '', url);
+  }
+
+  // Cartão "Recebe avisos" (pwa.js); não existe na demonstração estática.
+  function pushCard(res) {
+    var tpl = document.querySelector('[data-push-template]');
+    if (!tpl || !window.DoubleaPush) return null;
+    var card = tpl.content.firstElementChild.cloneNode(true);
+    card.setAttribute('data-csrf', cfg.csrf);
+    card.setAttribute('data-ref', res.reference);
+    card.setAttribute('data-token', new URL(res.manageUrl, window.location.origin).searchParams.get('t') || '');
+    window.DoubleaPush.mount(card);
+    return card;
   }
 
   // ---------- arranque ----------

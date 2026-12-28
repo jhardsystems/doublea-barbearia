@@ -48,6 +48,10 @@ $isPast = Clock::now() > Clock::fromDb((string) $booking['starts_at']);
       <?php endif; ?>
     </div>
 
+    <?php if (($pushKey ?? null) !== null && in_array($status, ['pending', 'confirmed'], true) && !$isPast): ?>
+      <?= \DoubleA\View::partial('partials/push-card', ['key' => $pushKey, 'csrf' => Csrf::token(), 'ref' => $booking['reference'], 'token' => $token]) ?>
+    <?php endif; ?>
+
     <?php if ($canCancel): ?>
     <form class="cancel-form" method="post" action="<?= e(url('marcacao/' . $booking['reference'] . '/cancelar')) ?>" data-confirm="Cancelar esta marcação? O horário fica livre para outra pessoa.">
       <?= Csrf::field() ?>

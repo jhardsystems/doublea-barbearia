@@ -139,6 +139,7 @@ final class ApiController extends Controller
         }
 
         $b = $res['booking'];
+        $this->app->notifier->bookingCreated($b);
         $start = BookingService::startLocal($b);
         $manage = url('marcacao/' . $b['reference'], ['t' => $res['token']]);
         $this->json([

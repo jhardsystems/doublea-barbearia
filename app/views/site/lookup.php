@@ -76,6 +76,10 @@ $shopPhone = $settings->get('phone');
       </div>
       <?php endforeach; ?>
 
+      <?php if (($pushKey ?? null) !== null && $bookings !== []): ?>
+        <?= \DoubleA\View::partial('partials/push-card', ['key' => $pushKey, 'csrf' => Csrf::token()]) ?>
+      <?php endif; ?>
+
       <form method="post" action="<?= e(url('consultar/sair')) ?>">
         <?= Csrf::field() ?>
         <button class="btn btn--line-dark btn--sm" type="submit">Procurar outro número</button>

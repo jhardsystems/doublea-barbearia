@@ -17,12 +17,14 @@ use DoubleA\Clock;
 use DoubleA\Csrf;
 use DoubleA\Database;
 use DoubleA\Env;
+use DoubleA\Notifier;
 use DoubleA\Schema;
 use DoubleA\Settings;
 use DoubleA\SlotUnavailableException;
 use DoubleA\TimeOff;
 use DoubleA\ValidationException;
 use DoubleA\Validator;
+use DoubleA\WebPush;
 
 // A sessão tem de começar antes de qualquer saída (como num pedido HTTP real)
 \DoubleA\Session::start();
@@ -394,6 +396,120 @@ $app->settings->save(['show_location' => '1']);
 check(show_location($app->settings), 'localização ligada no painel');
 $app->settings->save(['show_location' => '0']);
 check(!show_location($app->settings), 'localização desligada no painel');
+
+section('Avisos: cifra e assinatura');
+// Vetor oficial da RFC 8291, apêndice A
+$rfcKeys = ['public' => 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8', 'private' => 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw'];
+$uaKey = 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4';
+$uaAuth = 'BTBZMqHH6r4Tts7J_aSIgg';
+eq(
+    WebPush::b64(WebPush::encrypt('When I grow up, I want to be a watermelon', $uaKey, $uaAuth, WebPush::unb64('DGv6ra1nlYgDCS1FRnbzlw'), $rfcKeys)),
+    'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN',
+    'cifra igual ao exemplo da RFC 8291'
+);
+$vk = WebPush::newKeys();
+eq([strlen((string) WebPush::unb64($vk['public'])), strlen((string) WebPush::unb64($vk['private']))], [65, 32], 'chaves do site com o tamanho certo');
+$okSig = true;
+for ($i = 0; $i < 20; $i++) { // o r ou o s podem ter zeros à esquerda: repete para apanhar esses casos
+    preg_match('~^vapid t=([^.]+\.([^.]+))\.([^,]+), k=(.+)$~', WebPush::vapid('https://fcm.googleapis.com/fcm/send/abc', $vk, 'https://doublea.space', 1000 + $i), $m);
+    $raw = (string) WebPush::unb64($m[3]);
+    $int = static function (string $v): string {
+        $v = ltrim($v, "\0");
+        $v = $v === '' || ord($v[0]) > 127 ? "\0" . $v : $v;
+        return "\x02" . chr(strlen($v)) . $v;
+    };
+    $seq = $int(substr($raw, 0, 32)) . $int(substr($raw, 32));
+    $pem = "-----BEGIN PUBLIC KEY-----\n" . base64_encode(hex2bin('3059301306072a8648ce3d020106082a8648ce3d030107034200') . WebPush::unb64($vk['public'])) . "\n-----END PUBLIC KEY-----";
+    $okSig = $okSig && strlen($raw) === 64 && openssl_verify($m[1], "\x30" . chr(strlen($seq)) . $seq, $pem, OPENSSL_ALGO_SHA256) === 1;
+}
+check($okSig, 'assinatura do site verificada com a chave pública');
+$claims = json_decode((string) WebPush::unb64($m[2]), true);
+eq($claims['aud'] ?? null, 'https://fcm.googleapis.com', 'assinatura limitada ao servidor de destino');
+
+section('Avisos: só servidores de notificações conhecidos');
+$subFor = static fn (string $ep) => ['endpoint' => $ep, 'keys' => ['p256dh' => $uaKey, 'auth' => $uaAuth]];
+foreach (['https://fcm.googleapis.com/fcm/send/x', 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://web.push.apple.com/x', 'https://wns2-par02p.notify.windows.com/w/?token=x'] as $ep) {
+    check(WebPush::parseSubscription($subFor($ep)) !== null, 'aceite: ' . parse_url($ep, PHP_URL_HOST));
+}
+foreach (['http://fcm.googleapis.com/x', 'https://127.0.0.1/x', 'https://localhost/x', 'https://fcm.googleapis.com.mau.pt/x', 'https://mau.pt/fcm.googleapis.com', 'https://fcm.googleapis.com@mau.pt/x', 'https://fcm.googleapis.com:8080/x', 'https://evilpush.apple.com/x', "https://web.push.apple.com/x\r\nHost: a"] as $ep) {
+    check(WebPush::parseSubscription($subFor($ep)) === null, 'recusado: ' . trim($ep));
+}
+check(WebPush::parseSubscription(['endpoint' => 'https://fcm.googleapis.com/x', 'keys' => ['p256dh' => WebPush::b64("\x04" . str_repeat('a', 64)), 'auth' => $uaAuth]]) === null, 'chave inválida do aparelho recusada');
+check(WebPush::parseSubscription('texto') === null && WebPush::parseSubscription(['endpoint' => 'https://fcm.googleapis.com/x']) === null, 'pedido incompleto recusado');
+
+section('Avisos: quem recebe e quando');
+$sent = [];
+$replyCode = 201;
+$nt = new Notifier($db, function (array $reqs) use (&$sent, &$replyCode): array {
+    array_push($sent, ...$reqs);
+    return array_fill(0, count($reqs), $replyCode);
+});
+$count = function () use ($nt, &$sent): int { $sent = []; $nt->flush(); return count($sent); };
+$device = static fn (string $n) => WebPush::parseSubscription($subFor('https://fcm.googleapis.com/fcm/send/' . $n));
+$rows = static fn () => (int) $db->value('SELECT COUNT(*) FROM push_subscriptions');
+$admA = $app->auth->createAdmin('avisos@doublea.test', 'Avisos', 'uma frase longa de teste');
+$nt->subscribe(Notifier::adminAudience($admA), $device('painel'), 'Mozilla/5.0 (Linux; Android 15)');
+eq($nt->devices(Notifier::adminAudience($admA))[0]['device'], 'Android', 'aparelho identificado');
+
+$pb = $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => $s1, 'date' => '2026-12-17', 'time' => '10:00', 'name' => 'João Avisado', 'phone' => '966 777 001']), '10.5.0.1')['booking'];
+$nt->bookingCreated($pb);
+eq($count(), 1, 'marcação nova avisa o painel');
+check(!str_contains($sent[0]['body'], 'Avisado'), 'o conteúdo segue cifrado');
+eq($nt->bookingMoved($pb, array_merge($pb, ['starts_at' => '2026-12-17 11:00:00'])), false, 'cliente sem avisos ligados: o painel fica a saber');
+
+$aud = Notifier::customerAudience('+351 966777001', '  joao silva');
+eq($aud, Notifier::customerAudience('966777001', 'João Avisado'), 'mesmo cliente, escrito de outra forma');
+check($aud !== Notifier::customerAudience('966777001', 'Maria') && !str_contains((string) $aud, '966777001'), 'outro nome é outro cliente e o número não fica visível');
+$nt->subscribe($aud, $device('cliente'));
+$nt->subscribe($aud, $device('cliente'));
+eq(count($nt->devices($aud)), 1, 'ligar duas vezes não duplica');
+$app->calendar->move((int) $pb['id'], '2026-12-17', '11:30', $s1, true);
+$moved = $bk->find((int) $pb['id']);
+check($nt->bookingMoved($pb, $moved), 'mudança de hora avisa o cliente');
+eq($count(), 1, 'um aviso por aparelho');
+eq($nt->bookingMoved($moved, $moved), false, 'sem mudança não há aviso');
+$bk->changeStatus((int) $pb['id'], 'completed');
+$done = $bk->find((int) $pb['id']);
+eq($nt->bookingStatusChanged($moved, $done), false, '"Concluída" antes da hora não incomoda o cliente');
+$pend = array_merge($moved, ['status' => 'pending']);
+check($nt->bookingStatusChanged($pend, $done), 'pedido aceite avisa o cliente');
+check($nt->bookingStatusChanged($done, array_merge($done, ['status' => 'cancelled'])), 'cancelamento da barbearia avisa o cliente');
+eq($count(), 2, 'os dois avisos saem');
+$nt->bookingCancelledByCustomer($done);
+eq($count(), 1, 'cancelamento do cliente avisa só o painel');
+eq($nt->bookingAdded(array_merge($done, ['starts_at' => '2026-11-29 10:00:00', 'ends_at' => '2026-11-29 10:30:00'])), false, 'marcações passadas não avisam');
+$db->update('admins', ['is_active' => 0], ['id' => $admA]);
+$nt->bookingCreated($pb);
+eq($count(), 0, 'administrador desativado não recebe');
+$db->update('admins', ['is_active' => 1], ['id' => $admA]);
+
+section('Avisos: aparelhos');
+Env::set('APP_KEY', 'segredo-de-teste');
+$link = (string) BookingService::linkToken((string) $pb['reference']);
+eq((int) ($bk->findByToken((string) $pb['reference'], $link)['id'] ?? 0), (int) $pb['id'], 'a ligação do aviso abre a marcação');
+check($bk->findByToken((string) $pb['reference'], (string) BookingService::linkToken('AAAAAA')) === null, 'a ligação de outra marcação não serve');
+$old = $rows();
+check($nt->renew('https://fcm.googleapis.com/fcm/send/cliente', $device('cliente-novo')), 'endereço renovado');
+eq($rows(), $old, 'renovar não duplica');
+check(!$nt->renew('https://fcm.googleapis.com/fcm/send/desconhecido', $device('intruso')) && $rows() === $old, 'endereço desconhecido não liga nada');
+$replyCode = 410;
+$nt->bookingCreated($pb);
+$count();
+eq(count($nt->devices(Notifier::adminAudience($admA))), 0, 'aparelho que desinstalou é esquecido');
+for ($i = 0; $i < 14; $i++) {
+    $nt->subscribe($aud, $device('muitos' . $i));
+}
+eq(count($nt->devices($aud)), 10, 'no máximo 10 aparelhos por cliente');
+$nt->unsubscribe('a', hash('sha256', 'https://fcm.googleapis.com/fcm/send/muitos13'));
+eq(count($nt->devices($aud)), 10, 'desligar o painel não mexe nos avisos de cliente');
+$nt->unsubscribe('c', hash('sha256', 'https://fcm.googleapis.com/fcm/send/muitos13'));
+eq(count($nt->devices($aud)), 9, 'o cliente desliga este aparelho');
+$broken = new Notifier($db, function (): array { throw new RuntimeException('sem rede'); });
+$broken->subscribe(Notifier::adminAudience($admA), $device('painel'));
+$broken->bookingCreated($pb);
+eq(throws(fn () => $broken->flush()), null, 'falha no envio não estraga a marcação');
+$db->pdo()->exec('DROP TABLE push_subscriptions');
+check((new Notifier($db))->ready() && $rows() === 0, 'tabelas criadas na primeira utilização');
 
 section('Escape de HTML');
 eq(e('<img src=x onerror=alert(1)>'), '&lt;img src=x onerror=alert(1)&gt;', 'e() escapa HTML');

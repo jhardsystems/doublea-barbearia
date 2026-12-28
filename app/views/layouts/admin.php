@@ -14,6 +14,9 @@ $items = [
     'definicoes' => ['Definições', 'admin/definicoes'],
     'conta' => ['Conta', 'admin/conta'],
 ];
+if (pwa_enabled()) {
+    $items['app'] = ['App e avisos', 'admin/app'];
+}
 ?><!doctype html>
 <html lang="pt-PT" class="no-js">
 <head>
@@ -24,6 +27,13 @@ $items = [
   <?php if (!empty($admin)): ?><meta name="csrf-token" content="<?= e(Csrf::token()) ?>"><?php endif; ?>
   <title><?= e(($title ?? 'Entrar') . ' | Painel ' . $settings->get('business_name')) ?></title>
   <link rel="icon" href="<?= e(url('favicon.svg')) ?>" type="image/svg+xml">
+  <?php if (pwa_enabled()): ?>
+  <link rel="manifest" href="<?= e(url('painel.webmanifest')) ?>">
+  <link rel="apple-touch-icon" href="<?= e(asset('icons/painel-180.png')) ?>">
+  <meta name="apple-mobile-web-app-title" content="Painel">
+  <meta name="theme-color" content="#000000">
+  <script src="<?= e(asset('js/pwa.js')) ?>" data-base="<?= e(url('/')) ?>"<?php if (!empty($admin) && isset($app)): ?> data-admin-key="<?= e($app->notifier->publicKey() ?? '') ?>"<?php endif; ?> defer></script>
+  <?php endif; ?>
   <link rel="stylesheet" href="<?= e(asset('css/admin.css')) ?>">
   <script src="<?= e(asset('js/admin.js')) ?>" defer></script>
 </head>

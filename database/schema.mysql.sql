@@ -128,6 +128,29 @@ CREATE TABLE IF NOT EXISTS admins (
   UNIQUE KEY uq_admins_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Avisos no telemóvel (Web Push). audience: "a:ID" (painel) ou "c:HMAC" (cliente: telemóvel + primeiro nome).
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id            INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  audience      VARCHAR(70) NOT NULL,
+  endpoint_hash CHAR(64) NOT NULL,
+  endpoint      VARCHAR(1000) NOT NULL,
+  p256dh        VARCHAR(100) NOT NULL,
+  auth          VARCHAR(40) NOT NULL,
+  device        VARCHAR(40) NOT NULL DEFAULT '',
+  created_at    DATETIME NOT NULL,
+  updated_at    DATETIME NOT NULL,
+  UNIQUE KEY uq_push_audience_endpoint (audience, endpoint_hash),
+  INDEX idx_push_endpoint (endpoint_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Chaves do site para assinar os avisos (criadas automaticamente; se mudarem, todos os aparelhos têm de voltar a ligar)
+CREATE TABLE IF NOT EXISTS push_keys (
+  id          TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+  public_key  VARCHAR(100) NOT NULL,
+  private_key VARCHAR(60) NOT NULL,
+  created_at  DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Registos para limitar tentativas abusivas (login, marcações). key_hash = HMAC do IP/email.
 CREATE TABLE IF NOT EXISTS rate_limits (
   id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

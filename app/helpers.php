@@ -75,6 +75,12 @@ function show_location(\DoubleA\Settings $s): bool
     return $s->bool('show_location');
 }
 
+/** A app instalável e os avisos estão ligados? (desligados só na demonstração estática do GitHub Pages) */
+function pwa_enabled(): bool
+{
+    return Env::get('PWA_ENABLED', 'true') !== 'false';
+}
+
 /** Morada completa (vazia enquanto a rua não estiver configurada). */
 function business_address(\DoubleA\Settings $s): string
 {

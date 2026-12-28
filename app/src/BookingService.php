@@ -260,10 +260,21 @@ final class BookingService
             return null;
         }
         $row = $this->db->one('SELECT id, manage_token_hash FROM bookings WHERE reference = ?', [$reference]);
-        if ($row === null || !hash_equals((string) $row['manage_token_hash'], hash('sha256', $token))) {
+        $link = self::linkToken($reference);
+        if ($row === null || (!hash_equals((string) $row['manage_token_hash'], hash('sha256', $token)) && ($link === null || !hash_equals($link, $token)))) {
             return null;
         }
         return $this->find((int) $row['id']);
+    }
+
+    /**
+     * Token de gestão usado nas ligações dos avisos. O token original só existe na ligação entregue ao cliente
+     * (a base guarda o hash), por isso este é derivado da referência com o segredo do servidor.
+     */
+    public static function linkToken(string $reference): ?string
+    {
+        $secret = (string) Env::get('APP_KEY', '');
+        return $secret === '' ? null : substr(hash_hmac('sha256', 'gestao|' . $reference, $secret), 0, 48);
     }
 
     /**

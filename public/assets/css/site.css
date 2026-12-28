@@ -785,6 +785,18 @@ html { scrollbar-color: var(--gold) var(--bg-2); }
 .lookup-form .field { width: 100%; max-width: 26rem; }
 .lookup-who { margin: 0 0 0.5rem; }
 
+/* ---------- App e avisos ---------- */
+.push-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem 1.4rem; margin: 1.5rem 0; }
+.push-card__title { font-family: var(--f-text); font-size: 1.15rem; font-weight: 700; margin-bottom: 0.4rem; }
+.push-card p { margin-bottom: 0.9rem; }
+.push-card p:last-of-type { margin-bottom: 0; }
+.push-card .btn { margin-top: 0.9rem; }
+.app-page > .btn { margin-bottom: 2rem; }
+.app-steps { margin-bottom: 2.25rem; }
+.app-steps h2 { font-family: var(--f-text); font-size: var(--step-1); font-weight: 700; margin-bottom: 0.75rem; }
+.app-steps ol { margin: 0 0 1rem; padding-left: 1.4rem; }
+.app-steps li { margin-bottom: 0.5rem; }
+
 /* ---------- Transições entre páginas ---------- */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }

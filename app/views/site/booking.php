@@ -119,3 +119,6 @@ $preTime = isset($_GET['hora']) && is_string($_GET['hora']) && \DoubleA\Validato
     </div>
   </div>
 </section>
+<?php if (($pushKey ?? null) !== null): ?>
+<template data-push-template><?= \DoubleA\View::partial('partials/push-card', ['key' => $pushKey]) ?></template>
+<?php endif; ?>

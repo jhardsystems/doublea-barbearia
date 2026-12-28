@@ -45,6 +45,7 @@ $email = $s->get('email');
         <li><a href="<?= e(url('servicos')) ?>">Serviços e preços</a></li>
         <li><a href="<?= e(url('marcar')) ?>">Marcar</a></li>
         <li><a href="<?= e(url('consultar')) ?>">Consultar ou cancelar marcação</a></li>
+        <?php if (pwa_enabled()): ?><li><a href="<?= e(url('app')) ?>">Instalar a app</a></li><?php endif; ?>
         <li><a href="<?= e(url('privacidade')) ?>">Política de privacidade</a></li>
       </ul>
     </div>

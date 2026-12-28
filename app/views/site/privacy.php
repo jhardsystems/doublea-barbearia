@@ -36,7 +36,10 @@ $contact = $s->get('privacy_email') ?: $s->get('email');
       <li><strong>Gerir a tua marcação</strong> — preparar o serviço, contactar-te se for preciso alterar ou cancelar. Fundamento: execução do serviço que pediste (art. 6.º, n.º 1, alínea b) do RGPD).</li>
       <li><strong>Segurança do site</strong> — limitar tentativas abusivas. Fundamento: interesse legítimo (art. 6.º, n.º 1, alínea f) do RGPD).</li>
     </ul>
-    <p>Não usamos os teus dados para publicidade nem os vendemos. Neste momento o site não envia SMS, emails ou mensagens automáticas.</p>
+    <p>Não usamos os teus dados para publicidade nem os vendemos. O site não envia SMS nem emails automáticos.</p>
+    <?php if (pwa_enabled()): ?>
+    <p><strong>Avisos no telemóvel (opcionais).</strong> Se os ligares, guardamos o endereço técnico que o teu navegador cria para receber notificações, associado de forma cifrada (não reversível) ao telemóvel e ao primeiro nome da marcação. Servem só para te avisar de mudanças nas tuas marcações. Fundamento: o teu consentimento (art. 6.º, n.º 1, alínea a) do RGPD), que podes retirar em "Desligar avisos" ou nas definições do aparelho. A mensagem segue cifrada pelo serviço de notificações do teu navegador (Google, Apple, Mozilla ou Microsoft).</p>
+    <?php endif; ?>
 
     <h2>Durante quanto tempo</h2>
     <p>Os dados pessoais de cada marcação são anonimizados automaticamente <?= (int) $s->int('data_retention_months') ?> meses depois da data da marcação. <span class="tbd">Confirmar prazo e eventuais obrigações legais (ex.: faturação) antes de publicar</span></p>
@@ -48,7 +51,7 @@ $contact = $s->get('privacy_email') ?: $s->get('email');
 
     <h2>Cookies</h2>
     <p>Usamos apenas um cookie de sessão, estritamente necessário para o funcionamento do formulário de marcação e do painel de gestão (proteção contra pedidos forjados). Não usamos cookies de estatística, publicidade ou redes sociais, por isso não precisamos do teu consentimento para cookies. As fontes e imagens são servidas pelo próprio site, sem serviços de terceiros.</p>
-    <p>O teu navegador guarda também, só no teu aparelho (armazenamento local), duas preferências que escolhes: o tema dia/noite e se pausaste as animações. Estas preferências não são enviadas para nós.</p>
+    <p>O teu navegador guarda também, só no teu aparelho (armazenamento local), as preferências que escolhes: o tema dia/noite, se pausaste as animações e se ligaste os avisos. A app guarda ainda os ficheiros do site (aspeto e letras) para abrir mais depressa; as tuas marcações não ficam guardadas no aparelho.</p>
 
     <h2>Os teus direitos</h2>
     <p>Podes pedir acesso, retificação, apagamento ou limitação do tratamento dos teus dados, e opor-te ao tratamento baseado em interesse legítimo, através do contacto acima. Tens também o direito de apresentar reclamação à Comissão Nacional de Proteção de Dados (CNPD), em <a href="https://www.cnpd.pt" rel="noopener noreferrer">www.cnpd.pt</a>.</p>
