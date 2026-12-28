@@ -11,7 +11,8 @@ final class Settings
 {
     /**
      * Definição de cada campo: tipo, valor por omissão, rótulo e grupo do formulário.
-     * Tipos: text, textarea, email, url, tel, bool, int.
+     * Tipos: text, textarea, email, url, tel, bool, int, choice.
+     * O grupo "avisos" é editado na página App e avisos, não em Definições.
      */
     public const FIELDS = [
         // Negócio
@@ -43,6 +44,11 @@ final class Settings
         'cancellation_policy'     => ['type' => 'textarea', 'default' => '', 'label' => 'Regras de cancelamento (texto mostrado ao cliente)', 'group' => 'marcacoes', 'max' => 800],
         'change_policy'           => ['type' => 'textarea', 'default' => '', 'label' => 'Regras para alterar uma marcação (texto mostrado ao cliente)', 'group' => 'marcacoes', 'max' => 800],
         'late_policy'             => ['type' => 'textarea', 'default' => '', 'label' => 'O que acontece em caso de atraso', 'group' => 'marcacoes', 'max' => 600],
+
+        // Avisos (página App e avisos)
+        'reminder_min'            => ['type' => 'choice', 'default' => '60', 'label' => 'Quando lembrar o cliente', 'group' => 'avisos', 'options' => [
+            '0' => 'Não lembrar', '30' => '30 minutos antes', '60' => '1 hora antes', '120' => '2 horas antes', '180' => '3 horas antes', '1440' => '1 dia antes',
+        ]],
 
         // Privacidade
         'controller_name'        => ['type' => 'text', 'default' => '', 'label' => 'Entidade responsável pelos dados (nome legal)', 'group' => 'privacidade', 'max' => 160],
@@ -137,6 +143,12 @@ final class Settings
                         $errors[$key] = sprintf('Indica um número entre %d e %d.', $def['min'], $def['max']);
                     }
                     $values[$key] = $s;
+                    break;
+                case 'choice':
+                    $values[$key] = (string) $raw;
+                    if (!array_key_exists($values[$key], $def['options'])) {
+                        $errors[$key] = 'Escolhe uma das opções.';
+                    }
                     break;
                 default:
                     $s = trim(str_replace("\r\n", "\n", (string) $raw));

@@ -574,7 +574,7 @@
     pol.appendChild(h('p', { text: 'Cancelamento: ' + (cfg.policies.cancellation || 'regras a definir pela barbearia.') }));
     if (cfg.policies.late) pol.appendChild(h('p', { text: 'Atrasos: ' + cfg.policies.late }));
     pol.appendChild(h('p', { text: 'Não pedimos dados de pagamento. O pagamento é feito na barbearia.' }));
-    if (hasPush() && window.DoubleaPush.canAsk()) pol.appendChild(h('p', { text: 'Ao confirmares, permite as notificações: recebes aqui a confirmação e um aviso se a hora mudar.' }));
+    if (hasPush() && window.DoubleaPush.canAsk()) pol.appendChild(h('p', { text: 'Ao confirmares, permite as notificações: recebes aqui a confirmação, um lembrete antes da hora e um aviso se ela mudar.' }));
   }
   function hasPush() { return Boolean(window.DoubleaPush && document.querySelector('[data-push-template]')); }
 

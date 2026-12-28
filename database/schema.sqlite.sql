@@ -141,3 +141,9 @@ CREATE TABLE IF NOT EXISTS push_keys (
   private_key TEXT NOT NULL,
   created_at  TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS booking_reminders (
+  booking_id INTEGER PRIMARY KEY REFERENCES bookings(id) ON DELETE CASCADE,
+  starts_at  TEXT NOT NULL,
+  sent_at    TEXT NOT NULL
+);

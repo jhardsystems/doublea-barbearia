@@ -8,9 +8,9 @@
  * @var string|null $token
  */
 ?>
-<section class="push-card" data-push data-key="<?= e($key) ?>" data-csrf="<?= e($csrf ?? '') ?>"<?php if (!empty($ref)): ?> data-ref="<?= e($ref) ?>" data-token="<?= e($token ?? '') ?>"<?php endif; ?> data-text="Se a barbearia mudar a hora ou cancelar, recebes uma notificação neste aparelho.">
+<section class="push-card" data-push data-key="<?= e($key) ?>" data-csrf="<?= e($csrf ?? '') ?>"<?php if (!empty($ref)): ?> data-ref="<?= e($ref) ?>" data-token="<?= e($token ?? '') ?>"<?php endif; ?> data-text="Recebes neste aparelho um lembrete antes da hora e um aviso se a barbearia mudar ou cancelar.">
   <h2 class="push-card__title">Avisos da marcação</h2>
-  <p data-push-status role="status">Se a barbearia mudar a hora ou cancelar, recebes uma notificação neste aparelho.</p>
+  <p data-push-status role="status">Recebes neste aparelho um lembrete antes da hora e um aviso se a barbearia mudar ou cancelar.</p>
   <p data-push-ios hidden><a href="<?= e(url('app')) ?>">Ver como instalar a app</a></p>
   <button class="btn btn--gold btn--sm" type="button" data-push-on hidden>Ligar avisos</button>
   <button class="btn btn--line btn--sm" type="button" data-push-off hidden>Desligar avisos</button>

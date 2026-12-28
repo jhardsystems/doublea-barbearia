@@ -38,7 +38,7 @@ $contact = $s->get('privacy_email') ?: $s->get('email');
     </ul>
     <p>Não usamos os teus dados para publicidade nem os vendemos. O site não envia SMS nem emails automáticos.</p>
     <?php if (pwa_enabled()): ?>
-    <p><strong>Avisos no telemóvel (opcionais).</strong> Se os ligares, guardamos o endereço técnico que o teu navegador cria para receber notificações, associado de forma cifrada (não reversível) ao telemóvel e ao primeiro nome da marcação. Servem só para confirmar as tuas marcações e avisar de mudanças. Fundamento: o teu consentimento (art. 6.º, n.º 1, alínea a) do RGPD), que podes retirar em "Desligar avisos" ou nas definições do aparelho. A mensagem segue cifrada pelo serviço de notificações do teu navegador (Google, Apple, Mozilla ou Microsoft).</p>
+    <p><strong>Avisos no telemóvel (opcionais).</strong> Se os ligares, guardamos o endereço técnico que o teu navegador cria para receber notificações, associado de forma cifrada (não reversível) ao telemóvel e ao primeiro nome da marcação. Servem só para confirmar as tuas marcações, lembrar-te da hora e avisar de mudanças. Fundamento: o teu consentimento (art. 6.º, n.º 1, alínea a) do RGPD), que podes retirar em "Desligar avisos" ou nas definições do aparelho. A mensagem segue cifrada pelo serviço de notificações do teu navegador (Google, Apple, Mozilla ou Microsoft).</p>
     <?php endif; ?>
 
     <h2>Durante quanto tempo</h2>

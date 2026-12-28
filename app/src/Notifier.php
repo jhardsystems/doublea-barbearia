@@ -226,6 +226,87 @@ final class Notifier
             : $this->toCustomer($b, 'Marcação confirmada', $what, $endpointHash);
     }
 
+    /**
+     * Lembra os clientes cuja hora está a chegar. Chamado por bin/reminders.php de 15 em 15 minutos.
+     *
+     * Cada marcação é lembrada uma vez por horário: se a hora mudar, volta a ser lembrada.
+     * Quem marcou já dentro do prazo não recebe (acabou de receber a confirmação).
+     *
+     * @return int número de clientes avisados
+     */
+    public function remindDue(int $leadMin): int
+    {
+        if ($leadMin <= 0 || !$this->ready()) {
+            return 0;
+        }
+        try {
+            $this->db->value('SELECT 1 FROM booking_reminders LIMIT 1');
+        } catch (\PDOException) {
+            Schema::install($this->db);
+        }
+        $now = Clock::now();
+        $this->db->run('DELETE FROM booking_reminders WHERE starts_at < ?', [Clock::toDb($now->modify('-2 days'))]);
+        // metade do intervalo entre envios: o lembrete sai no envio mais próximo da hora pedida
+        $until = $now->modify(sprintf('+%d minutes', $leadMin + 7));
+        $rows = $this->db->all(
+            "SELECT b.*, s.name AS staff_name FROM bookings b JOIN staff s ON s.id = b.staff_id
+             LEFT JOIN booking_reminders r ON r.booking_id = b.id AND r.starts_at = b.starts_at
+             WHERE b.status IN ('confirmed', 'completed') AND b.starts_at > ? AND b.starts_at <= ? AND r.booking_id IS NULL
+             ORDER BY b.starts_at",
+            [Clock::toDb($now), Clock::toDb($until)]
+        );
+        $sent = 0;
+        foreach ($rows as $b) {
+            $start = Clock::fromDb((string) $b['starts_at']);
+            // 15 minutos de margem: um lembrete logo a seguir à confirmação só incomoda
+            if (Clock::fromDb((string) $b['created_at']) > $start->modify(sprintf('-%d minutes', $leadMin + 15))) {
+                continue;
+            }
+            $b['services'] = $this->db->all('SELECT service_name FROM booking_services WHERE booking_id = ? ORDER BY position, id', [(int) $b['id']]);
+            $left = (int) ceil(($start->getTimestamp() - $now->getTimestamp()) / 60);
+            $local = Clock::toLocal($start);
+            $day = $local->format('Y-m-d') === Clock::todayLocal() ? 'Hoje' : 'Amanhã';
+            $ok = $this->toCustomer(
+                $b,
+                self::leftTitle(abs($left - $leadMin) <= 7 ? $leadMin : $left),
+                sprintf('%s às %s: %s, com %s.', $day, $local->format('H:i'), self::services($b), $b['staff_name']),
+                null,
+                $start
+            );
+            if ($ok) {
+                $this->db->run('DELETE FROM booking_reminders WHERE booking_id = ?', [(int) $b['id']]);
+                $this->db->insert('booking_reminders', ['booking_id' => (int) $b['id'], 'starts_at' => $b['starts_at'], 'sent_at' => Clock::nowDb()]);
+                $sent++;
+            }
+        }
+        return $sent;
+    }
+
+    /** Marca que o envio automático correu (o painel avisa se ele parar). */
+    public static function markReminderRun(): void
+    {
+        @touch(APP_ROOT . '/storage/lembretes.txt');
+    }
+
+    /** Hora do último envio automático, ou null se nunca correu. */
+    public static function lastReminderRun(): ?int
+    {
+        $file = APP_ROOT . '/storage/lembretes.txt';
+        clearstatcache(true, $file);
+        return is_file($file) ? (int) filemtime($file) : null;
+    }
+
+    private static function leftTitle(int $min): string
+    {
+        if ($min >= 1440) {
+            return 'A tua marcação é amanhã';
+        }
+        $h = intdiv($min, 60);
+        $m = $min % 60;
+        $parts = array_filter([$h > 0 ? $h . ($h === 1 ? ' hora' : ' horas') : '', $m > 0 ? $m . ($m === 1 ? ' minuto' : ' minutos') : '']);
+        return ($h === 1 && $m === 0 || $min === 1 ? 'Falta ' : 'Faltam ') . implode(' e ', $parts) . ' para a tua marcação';
+    }
+
     /** O barbeiro fez um encaixe para este cliente. @param array<string,mixed> $b */
     public function bookingAdded(array $b): bool
     {
@@ -256,10 +337,10 @@ final class Notifier
     // ---------------- Envio ----------------
 
     /** @param array<string,mixed> $b */
-    private function toCustomer(array $b, string $title, string $body, ?string $endpointHash = null): bool
+    private function toCustomer(array $b, string $title, string $body, ?string $endpointHash = null, ?\DateTimeImmutable $expires = null): bool
     {
-        return $this->safely(function () use ($b, $title, $body, $endpointHash): bool {
-            $ttl = Clock::fromDb((string) $b['ends_at'])->getTimestamp() - Clock::now()->getTimestamp();
+        return $this->safely(function () use ($b, $title, $body, $endpointHash, $expires): bool {
+            $ttl = ($expires ?? Clock::fromDb((string) $b['ends_at']))->getTimestamp() - Clock::now()->getTimestamp();
             $audience = self::customerAudience((string) $b['customer_phone'], (string) $b['customer_name']);
             if ($ttl <= 0 || $audience === null) {
                 return false;

@@ -160,3 +160,11 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   INDEX idx_rl_lookup (bucket, key_hash, created_at),
   INDEX idx_rl_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Lembretes já enviados ao cliente. Um por marcação e horário: se a hora mudar, volta a ser lembrada.
+CREATE TABLE IF NOT EXISTS booking_reminders (
+  booking_id INT UNSIGNED NOT NULL PRIMARY KEY,
+  starts_at  DATETIME NOT NULL,
+  sent_at    DATETIME NOT NULL,
+  CONSTRAINT fk_br_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

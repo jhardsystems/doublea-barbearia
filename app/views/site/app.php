@@ -4,7 +4,7 @@
 <section class="page-head page-head--compact">
   <div class="wrap wrap--narrow">
     <h1>A <?= e($settings->get('business_name')) ?> no teu telemóvel</h1>
-    <p class="page-head__lead">Marca e consulta como no site e recebe uma notificação se a tua hora mudar. É grátis e não ocupa quase espaço.</p>
+    <p class="page-head__lead">Marca e consulta como no site e recebe uma notificação a lembrar a tua hora ou se ela mudar. É grátis e não ocupa quase espaço.</p>
   </div>
 </section>
 

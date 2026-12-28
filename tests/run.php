@@ -532,6 +532,53 @@ check((new Notifier($db))->ready() && $rows() === 0, 'tabelas criadas na primeir
 section('Escape de HTML');
 eq(e('<img src=x onerror=alert(1)>'), '&lt;img src=x onerror=alert(1)&gt;', 'e() escapa HTML');
 
+section('Avisos: lembrete antes da hora');
+$replyCode = 201;
+Clock::freeze(new DateTimeImmutable('2026-12-16 09:00', Clock::local()));
+$sent = [];
+$db->run('DELETE FROM bookings');
+$db->run("DELETE FROM push_subscriptions WHERE audience LIKE 'c:%'");
+$rm = static function (string $time, string $status = 'confirmed', string $created = '2026-12-10 10:00:00', string $date = '2026-12-16') use ($db, $s1): int {
+    static $n = 0;
+    $st = Clock::parseLocal($date, $time);
+    $id = $db->insert('bookings', ['reference' => sprintf('L%05d', ++$n), 'staff_id' => $s1, 'customer_name' => 'Rui Lembrete', 'customer_phone' => '912000111',
+        'starts_at' => Clock::toDb($st), 'ends_at' => Clock::toDb($st->modify('+30 minutes')), 'total_duration_min' => 30, 'total_price_cents' => 1500,
+        'status' => $status, 'manage_token_hash' => str_repeat('0', 64), 'source' => 'online', 'created_at' => $created, 'updated_at' => $created]);
+    $db->insert('booking_services', ['booking_id' => $id, 'service_id' => null, 'service_name' => 'Corte', 'duration_min' => 30, 'price_cents' => 1500, 'position' => 0]);
+    return $id;
+};
+$r1 = $rm('10:00');
+eq($nt->remindDue(60), 0, 'sem avisos ligados não conta como enviado');
+$nt->subscribe((string) Notifier::customerAudience('912000111', 'Rui'), $device('rui'));
+eq($nt->remindDue(0), 0, 'desligado no painel não envia');
+eq($nt->remindDue(30), 0, 'ainda falta mais do que o tempo escolhido');
+eq($nt->remindDue(60), 1, 'lembra 1 hora antes');
+eq($count(), 1, 'uma notificação para o telemóvel');
+eq($nt->remindDue(60), 0, 'não repete');
+eq($nt->remindDue(120), 0, 'mudar o tempo no painel não repete');
+$db->update('bookings', ['starts_at' => '2026-12-16 11:00:00', 'ends_at' => '2026-12-16 11:30:00'], ['id' => $r1]);
+eq($nt->remindDue(60), 0, 'mudou para mais tarde: espera');
+eq($nt->remindDue(120), 1, 'com a hora nova volta a lembrar');
+$db->run('DELETE FROM bookings');
+$rm('10:00', 'cancelled');
+$rm('10:00', 'pending');
+$rm('08:30');
+$rm('10:00', 'confirmed', '2026-12-16 08:50:00');
+eq($nt->remindDue(60), 0, 'canceladas, pendentes, passadas e marcadas em cima da hora não recebem');
+$rm('10:05');
+$rm('10:10');
+eq($nt->remindDue(60), 1, 'fora do quarto de hora: sai no envio mais próximo');
+$db->run('DELETE FROM bookings');
+$rm('09:00', 'confirmed', '2026-12-10 10:00:00', '2026-12-17');
+eq($nt->remindDue(1440), 1, 'lembra 1 dia antes');
+$title = new ReflectionMethod(Notifier::class, 'leftTitle');
+eq(array_map(static fn ($m) => $title->invoke(null, $m), [30, 60, 120, 75, 1440]), ['Faltam 30 minutos para a tua marcação', 'Falta 1 hora para a tua marcação', 'Faltam 2 horas para a tua marcação', 'Faltam 1 hora e 15 minutos para a tua marcação', 'A tua marcação é amanhã'], 'texto do tempo que falta');
+eq(Settings::validate(['reminder_min' => '30'], 'avisos'), [['reminder_min' => '30'], []], 'tempo válido');
+check(Settings::validate(['reminder_min' => '7'], 'avisos')[1] !== [], 'tempo fora da lista recusado');
+$db->pdo()->exec('DROP TABLE booking_reminders');
+eq($nt->remindDue(60), 0, 'tabela criada se faltar');
+$nt->flush();
+
 section('Contabilidade');
 // Base própria: marcações em estados e horas diferentes, à volta de 16/12/2026 (quarta) às 12:00
 Clock::freeze(new DateTimeImmutable('2026-12-16 12:00', Clock::local()));

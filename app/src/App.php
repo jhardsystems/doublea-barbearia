@@ -70,6 +70,7 @@ final class App
             ['POST', '/api/avisos/renovar', [$pwa, 'renew']],
 
             ['GET', '/admin/app', [$a, 'app']],
+            ['POST', '/admin/app/lembrete', [$a, 'reminderSave']],
             ['POST', '/admin/app/aparelhos/(?<id>\d+)/apagar', [$a, 'deviceDelete']],
             ['POST', '/admin/api/avisos', [$a, 'pushSubscribe']],
             ['POST', '/admin/api/avisos/desligar', [$a, 'pushUnsubscribe']],

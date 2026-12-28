@@ -23,7 +23,7 @@ Direção artística: [docs/DIRECAO-ARTISTICA.md](docs/DIRECAO-ARTISTICA.md).
 app/            código PHP (fora da pasta pública)
   src/          Availability, BookingService, Auth, Csrf, Session, Settings, Database, Controllers
   views/        páginas públicas, painel e partes comuns
-bin/            install.php, create-admin.php, maintenance.php (cron), check-overlaps.php
+bin/            install.php, create-admin.php, maintenance.php e reminders.php (cron), check-overlaps.php
 database/       schema.mysql.sql (produção), schema.sqlite.sql (local)
 public/         index.php, .htaccess, assets/ — é o conteúdo de public_html
 storage/        logs, sessões, base SQLite local (não versionado)

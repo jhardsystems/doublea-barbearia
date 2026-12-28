@@ -146,6 +146,12 @@ Uma vez por dia (ex.: 04:00):
 Anonimiza os dados pessoais de marcações antigas (prazo nas Definições → Privacidade) e limpa os
 registos de tentativas. Ajustar `ea-php83` à versão escolhida (Plano M: 7.4 a 8.3; usar 8.2 ou 8.3).
 
+De 15 em 15 minutos (`*/15 * * * *`, o mínimo permitido), para os lembretes ao cliente:
+
+```
+/opt/cpanel/ea-php83/root/usr/bin/php /home/UTILIZADOR/doublea/bin/reminders.php >/dev/null 2>&1
+```
+
 ## 9. Verificação depois de instalar
 
 - [ ] `https://DOMINIO/` abre sem avisos de certificado; `http://` redireciona para `https://`.

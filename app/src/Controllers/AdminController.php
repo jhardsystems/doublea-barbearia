@@ -400,8 +400,25 @@ final class AdminController extends Controller
                 'nav' => 'app',
                 'pushKey' => $key,
                 'devices' => $key === null ? [] : $this->app->notifier->devices(Notifier::adminAudience((int) $this->admin['id'])),
+                'reminder' => $this->app->settings->get('reminder_min'),
+                'reminderRun' => Notifier::lastReminderRun(),
             ]);
         });
+    }
+
+    public function reminderSave(): void
+    {
+        $this->protect(function () {
+            [$values, $errors] = Settings::validate($_POST, 'avisos');
+            if ($errors !== []) {
+                $this->back('admin/app#lembrete', 'error', implode(' ', $errors));
+                return;
+            }
+            $this->app->settings->save($values);
+            $this->back('admin/app#lembrete', 'success', $values['reminder_min'] === '0'
+                ? 'O lembrete ao cliente ficou desligado.'
+                : 'Guardado: o cliente é lembrado ' . Settings::FIELDS['reminder_min']['options'][$values['reminder_min']] . '.');
+        }, true);
     }
 
     /** @param array<string,string> $p */
