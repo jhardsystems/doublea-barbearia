@@ -156,7 +156,7 @@ ok(raceTimes.every((t) => !dup.includes(t)), 'horários disputados ficaram ocupa
 // ---------------------------------------------------------------
 section('Painel: controlo de acesso');
 const guest = new Client(A);
-for (const p of ['/admin', '/admin/servicos', '/admin/definicoes', '/admin/marcacoes/1']) {
+for (const p of ['/admin', '/admin/contabilidade', '/admin/servicos', '/admin/definicoes', '/admin/marcacoes/1']) {
   const g = await guest.req(p);
   ok(g.status === 303 && (g.headers.get('location') || '').endsWith('/admin/entrar'), `${p} sem sessão redireciona para o login`);
 }

@@ -46,6 +46,11 @@ npm run dev               # http://localhost:8080  (painel em /admin)
 Com PHP 8.1+ instalado, também funciona `php -S localhost:8080 -t public public/index.php`
 (com `DB_DRIVER=sqlite` no `.env`).
 
+## Contabilidade no painel
+`/admin/contabilidade` só lê as marcações (`app/src/Accounting.php`), sem tabelas novas. Conta como faturada a marcação
+concluída já começada, ou confirmada cuja hora já passou; canceladas nunca contam e pendentes passadas ficam à parte.
+O valor é o gravado na marcação. Dias e semanas (segunda a domingo) na hora de Lisboa; período máximo de 3 anos.
+
 ## Verificações
 
 ```powershell

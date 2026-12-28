@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace DoubleA\Controllers;
 
+use DoubleA\Accounting;
 use DoubleA\Auth;
 use DoubleA\BookingService;
 use DoubleA\Clock;
@@ -177,6 +178,81 @@ final class AdminController extends Controller
                 'title' => 'Calendário',
                 'nav' => 'calendario',
                 'date' => Clock::isValidDate($date) ? $date : Clock::todayLocal(),
+            ]);
+        });
+    }
+
+    // ---------------- Contabilidade (só leitura) ----------------
+
+    public function accounting(): void
+    {
+        $this->protect(function () {
+            $today = Clock::todayLocal();
+            // anos fora deste intervalo são sempre engano ao escrever a data
+            $valid = static fn (string $d): bool => Clock::isValidDate($d) && $d >= '2000-01-01' && $d <= '2100-12-31';
+            [$from, $to] = Accounting::month($today);
+            $qFrom = $this->query('de');
+            $qTo = $this->query('ate', $qFrom);
+            $notice = null;
+            if ($valid($qFrom)) {
+                $from = $qFrom;
+                $to = $valid($qTo) ? $qTo : $from;
+                if ($to < $from) {
+                    [$from, $to] = [$to, $from];
+                }
+                if (Accounting::days($from, $to) > Accounting::MAX_DAYS) {
+                    $to = Accounting::shift($from, Accounting::MAX_DAYS - 1);
+                    $notice = 'O período máximo é de 3 anos: a data final foi ajustada.';
+                }
+            }
+            $staffList = $this->app->db->all('SELECT id, name FROM staff ORDER BY sort_order, id');
+            $staff = $this->query('profissional');
+            $staffId = in_array($staff, array_map(static fn ($s) => (string) $s['id'], $staffList), true) ? (int) $staff : null;
+
+            $n = Accounting::days($from, $to);
+            $by = $this->query('por');
+            if (!in_array($by, ['dia', 'semana', 'mes'], true) || ($by === 'dia' && $n > Accounting::MAX_DAILY)) {
+                $by = $n <= 31 ? 'dia' : ($n <= 182 ? 'semana' : 'mes');
+            }
+            $month = $this->query('mes');
+            $month = preg_match('/^\d{4}-\d{2}$/', $month) && $valid($month . '-01') ? $month . '-01' : ($today >= $from && $today <= $to ? $today : $from);
+            [$mFrom, $mTo] = Accounting::month($month);
+            $gridFrom = Accounting::week($mFrom)[0];
+            $gridTo = Accounting::week($mTo)[1];
+
+            $quick = [
+                'Hoje' => [$today, $today],
+                'Esta semana' => Accounting::week($today),
+                'Este mês' => Accounting::month($today),
+                'Este ano' => Accounting::year($today),
+            ];
+            $acc = $this->app->accounting;
+            $around = $acc->read(min(array_column($quick, 0)), max(array_column($quick, 1)), $staffId)['days'];
+            $report = $acc->read($from, $to, $staffId);
+            $prev = Accounting::previous($from, $to, $today);
+
+            $this->page('accounting', [
+                'title' => 'Contabilidade',
+                'nav' => 'contabilidade',
+                'today' => $today,
+                'from' => $from,
+                'to' => $to,
+                'by' => $by,
+                'numDays' => $n,
+                'notice' => $notice,
+                'staffId' => $staffId,
+                'staffList' => $staffList,
+                'cards' => array_map(static fn (array $r): array => [$r[0], $r[1], Accounting::sum($around, $r[0], $r[1])], $quick),
+                'report' => $report,
+                'total' => Accounting::sum($report['days'], $from, $to),
+                'series' => Accounting::split($report['days'], $from, $to, $by),
+                'prev' => $prev,
+                'prevBilled' => $prev === null ? 0 : Accounting::sum($acc->read($prev[0], $prev[1], $staffId)['days'], $prev[0], $prev[1])['billed'],
+                'mFrom' => $mFrom,
+                'mTo' => $mTo,
+                'gridDays' => $acc->read($gridFrom, $gridTo, $staffId)['days'],
+                'gridFrom' => $gridFrom,
+                'gridTo' => $gridTo,
             ]);
         });
     }

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/../app/bootstrap.php';
 
+use DoubleA\Accounting;
 use DoubleA\App;
 use DoubleA\Auth;
 use DoubleA\Availability;
@@ -530,6 +531,60 @@ check((new Notifier($db))->ready() && $rows() === 0, 'tabelas criadas na primeir
 
 section('Escape de HTML');
 eq(e('<img src=x onerror=alert(1)>'), '&lt;img src=x onerror=alert(1)&gt;', 'e() escapa HTML');
+
+section('Contabilidade');
+// Base própria: marcações em estados e horas diferentes, à volta de 16/12/2026 (quarta) às 12:00
+Clock::freeze(new DateTimeImmutable('2026-12-16 12:00', Clock::local()));
+$acc = $app->accounting;
+$db->run('DELETE FROM bookings');
+$mk = static function (string $date, string $time, string $status, array $svcs, int $staff = 0) use ($db, $s1, $now): int {
+    static $n = 0;
+    $st = Clock::parseLocal($date, $time);
+    $id = $db->insert('bookings', ['reference' => sprintf('Z%05d', ++$n), 'staff_id' => $staff ?: $s1, 'customer_name' => 'Teste', 'customer_phone' => '912345678',
+        'starts_at' => Clock::toDb($st), 'ends_at' => Clock::toDb($st->modify('+30 minutes')), 'total_duration_min' => 30, 'total_price_cents' => array_sum(array_column($svcs, 2)),
+        'status' => $status, 'manage_token_hash' => str_repeat('0', 64), 'source' => 'online', 'created_at' => $now, 'updated_at' => $now]);
+    foreach ($svcs as $i => [$sid, $name, $price]) {
+        $db->insert('booking_services', ['booking_id' => $id, 'service_id' => $sid, 'service_name' => $name, 'duration_min' => 15, 'price_cents' => $price, 'position' => $i]);
+    }
+    return $id;
+};
+$sc = [$cut, 'Corte', 1500];
+$sb = [$combo, 'Corte e barba', 2350];
+$mk('2026-12-16', '09:00', 'completed', [$sc]);
+$mk('2026-12-16', '10:00', 'confirmed', [$sc, $sb], $s2);   // já passou: conta
+$mk('2026-12-16', '11:45', 'confirmed', [$sc]);             // a decorrer: ainda não conta
+$mk('2026-12-16', '15:00', 'completed', [$sc]);             // concluída antes da hora: ainda não conta
+$mk('2026-12-16', '09:30', 'cancelled', [$sb]);             // nunca conta
+$mk('2026-12-15', '10:00', 'pending', [$sb]);               // por confirmar
+$mk('2026-12-14', '00:00', 'completed', [$sc]);             // primeira hora de segunda
+$mk('2026-12-13', '23:30', 'completed', [$sc]);             // domingo, semana anterior
+$mk('2026-07-01', '00:15', 'completed', [$sb]);             // hora de verão: em UTC ainda é 30/06
+$mk('2026-11-10', '10:00', 'completed', [$sc]);
+$mk('2026-11-20', '10:00', 'completed', [$sc]);
+$mk('2025-12-31', '23:45', 'completed', [$sc]);
+$mk('2027-01-01', '10:00', 'confirmed', [$sc]);
+$y = $acc->read('2026-01-01', '2026-12-31');
+$T = static fn (string $a, string $b): array => Accounting::sum($y['days'], $a, $b);
+eq($T('2026-12-16', '2026-12-16'), ['clients' => 2, 'services' => 3, 'billed' => 5350, 'next_clients' => 2, 'next_services' => 2, 'next' => 3000, 'unconfirmed' => 0], 'dia: faturado e por atender');
+eq($T(...Accounting::week('2026-12-16'))['billed'], 6850, 'semana de segunda a domingo');
+eq($T('2026-12-15', '2026-12-15')['unconfirmed'], 1, 'pendente passada fica por confirmar');
+eq($T('2026-12-15', '2026-12-15')['billed'] + $T('2026-12-15', '2026-12-15')['next'], 0, 'pendente passada não entra nos valores');
+eq($T(...Accounting::month('2026-12-16'))['billed'], 8350, 'mês');
+eq($T(...Accounting::year('2026-12-16'))['billed'], 13700, 'ano, sem o anterior nem o seguinte');
+eq($T('2026-07-01', '2026-07-01')['billed'], 2350, 'dia certo na hora de verão');
+eq(array_sum(array_column($y['services'], 'billed')), 13700, 'serviços somam o mesmo que o faturado');
+eq(array_sum(array_column($y['staff'], 'billed')), 13700, 'profissionais somam o mesmo que o faturado');
+eq($acc->read('2026-12-01', '2026-12-31', $s2)['days']['2026-12-16']['billed'], 3850, 'filtro por profissional');
+foreach (['dia', 'semana', 'mes'] as $g) {
+    $parts = Accounting::split($y['days'], '2026-01-01', '2026-12-31', $g);
+    eq([array_sum(array_map(static fn ($p) => $p['sum']['billed'], $parts)), end($parts)['to']], [13700, '2026-12-31'], "agrupar por $g não perde dias");
+}
+eq(count(Accounting::split([], '2026-01-01', '2026-12-31', 'dia')), 365, 'um grupo por dia, também na mudança da hora');
+eq(Accounting::previous('2026-12-01', '2026-12-31', '2026-12-16'), ['2026-11-01', '2026-11-16'], 'mês a decorrer compara com a mesma parte do anterior');
+eq(Accounting::previous('2026-03-01', '2026-03-31', '2026-03-31'), ['2026-02-01', '2026-02-28'], 'mês anterior mais curto');
+eq(Accounting::previous('2026-01-01', '2026-12-31', '2027-02-01'), ['2025-01-01', '2025-12-31'], 'ano completo');
+eq(Accounting::previous('2026-12-07', '2026-12-13', '2026-12-16'), ['2026-11-30', '2026-12-06'], 'semana anterior');
+eq(Accounting::previous('2026-12-16', '2026-12-16', '2026-12-16'), null, 'hoje não compara');
 
 // ---------- resultado ----------
 $fails = count($GLOBALS['__fail']);

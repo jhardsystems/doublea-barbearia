@@ -7,6 +7,7 @@ $nav = $nav ?? '';
 $items = [
     'agenda' => ['Agenda', 'admin'],
     'calendario' => ['Calendário', 'admin/calendario'],
+    'contabilidade' => ['Contabilidade', 'admin/contabilidade'],
     'servicos' => ['Serviços', 'admin/servicos'],
     'profissionais' => ['Profissionais', 'admin/profissionais'],
     'horario' => ['Horário', 'admin/horario'],

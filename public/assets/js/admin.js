@@ -29,7 +29,7 @@
   // Menu: aberto por omissão em ecrãs largos
   var menu = document.querySelector('.a-menu');
   if (menu) {
-    var mq = window.matchMedia('(min-width: 60rem)');
+    var mq = window.matchMedia('(min-width: 88rem)');
     var apply = function () { menu.open = mq.matches; };
     mq.addEventListener('change', apply);
     apply();

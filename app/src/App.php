@@ -19,6 +19,7 @@ final class App
     public readonly Auth $auth;
     public readonly Calendar $calendar;
     public readonly Notifier $notifier;
+    public readonly Accounting $accounting;
 
     public function __construct(?Database $db = null)
     {
@@ -30,6 +31,7 @@ final class App
         $this->auth = new Auth($this->db, $this->limiter);
         $this->calendar = new Calendar($this->db, $this->settings, $this->availability, $this->bookings);
         $this->notifier = new Notifier($this->db);
+        $this->accounting = new Accounting($this->db);
     }
 
     /** @return list<array{0:string,1:string,2:array{0:class-string,1:string}}> */
@@ -78,6 +80,7 @@ final class App
             ['POST', '/admin/sair', [$a, 'logout']],
             ['GET', '/admin', [$a, 'agenda']],
             ['GET', '/admin/calendario', [$a, 'calendar']],
+            ['GET', '/admin/contabilidade', [$a, 'accounting']],
             ['GET', '/admin/api/calendario', [$a, 'calendarDay']],
             ['POST', '/admin/api/marcacoes/(?<id>\d+)/mover', [$a, 'calendarMove']],
             ['POST', '/admin/api/marcacoes/(?<id>\d+)/estado', [$a, 'calendarStatus']],
