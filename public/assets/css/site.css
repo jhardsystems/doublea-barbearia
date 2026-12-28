@@ -810,7 +810,9 @@ html { scrollbar-color: var(--gold) var(--bg-2); }
   @keyframes install-in { from { opacity: 0; transform: translateY(-1rem); } }
 }
 .ios-steps { margin: 0.4rem 0 0; padding-left: 1.3rem; }
-p.ios-steps { padding-left: 0; }
+.ios-steps--other { padding-left: 0; }
+.ios-steps--other p { margin: 0 0 0.8rem; }
+.ios-steps--other p:last-child { margin-bottom: 0; }
 .ios-steps li { margin-bottom: 0.4rem; }
 .ios-share { display: inline; vertical-align: -0.3em; }
 .install-card .ios-steps { font-size: 1rem; line-height: 1.4; }

@@ -12,9 +12,9 @@
   var ua = navigator.userAgent;
   var isIos = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   var platform = isIos ? 'ios' : (/Android/.test(ua) ? 'android' : 'computador');
-  // No iPhone, o caminho para instalar depende do navegador.
+  // No iPhone, a instalação faz-se no Safari; dos outros navegadores abre-se lá a mesma página.
   var inApp = /Instagram|FBAN|FBAV|TikTok|musical_ly|Bytedance|; wv\)/i.test(ua);
-  var iosBrowser = inApp || /FxiOS|EdgiOS|OPiOS|OPT\/|GSA\//.test(ua) ? 'outro' : (/CriOS/.test(ua) ? 'chrome' : 'safari');
+  var iosBrowser = inApp || /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\//.test(ua) ? 'outro' : 'safari';
   var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   var supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
@@ -64,6 +64,19 @@
   document.querySelectorAll('[data-platform]').forEach(function (el) { el.hidden = standalone || el.getAttribute('data-platform') !== platform; });
   document.querySelectorAll('[data-installed]').forEach(function (el) { el.hidden = !standalone; });
   if (isIos) document.querySelectorAll('[data-ios-steps]').forEach(function (el) { el.hidden = el.getAttribute('data-ios-steps') !== iosBrowser; });
+  if (isIos && iosBrowser === 'outro') {
+    // Endereço que o iPhone abre sempre no Safari (iOS 17 ou superior; não documentado pela Apple).
+    var safariUrl = 'x-safari-' + location.origin + location.pathname + '#instalar';
+    document.querySelectorAll('[data-open-safari], [data-install-link]').forEach(function (a) {
+      a.href = safariUrl;
+      a.addEventListener('click', function () {
+        setTimeout(function () { // continua aqui: o Safari não abriu
+          if (!document.hidden) document.querySelectorAll('[data-safari-help]').forEach(function (h) { h.hidden = false; });
+        }, 2000);
+      });
+    });
+    document.querySelectorAll('[data-site-host]').forEach(function (el) { el.textContent = location.host + (location.pathname === '/' ? '' : location.pathname); });
+  }
   if (/^pt-BR/i.test(navigator.language)) document.querySelectorAll('[data-br]').forEach(function (el) { el.textContent = el.getAttribute('data-br'); });
   var installEvent = null;
   function toggleInstall(on) { document.querySelectorAll('[data-install]').forEach(function (b) { b.hidden = !on; }); }
@@ -80,10 +93,8 @@
     // [data-install-link] é uma ligação para a página da app: sem pedido do navegador, segue para lá.
     var btn = e.target.closest && e.target.closest('[data-install], [data-install-link]');
     if (btn && isIos && card && !standalone) { // iPhone: os passos aparecem aqui, sem mudar de página
-      e.preventDefault();
-      iosSteps(); card.hidden = false;
-      card.classList.remove('is-called'); void card.offsetWidth; card.classList.add('is-called');
-      card.querySelector('[data-install-close]').focus({ preventScroll: true });
+      if (iosBrowser === 'safari') e.preventDefault(); // nos outros, a ligação abre o Safari
+      callCard();
       return;
     }
     if (!btn || !installEvent) return;
@@ -110,9 +121,15 @@
     card.hidden = false;
   }
   function iosSteps() { cardText.hidden = true; card.querySelector('[data-install-ios]').hidden = false; cardNow.parentNode.hidden = true; }
+  function callCard() {
+    iosSteps(); card.hidden = false;
+    card.classList.remove('is-called'); void card.offsetWidth; card.classList.add('is-called');
+    card.querySelector('[data-install-close]').focus({ preventScroll: true });
+  }
   function rememberClosed() { if (!isPanel) write(CLOSED_KEY, String(Date.now())); }
   function hideCard() { if (card) card.hidden = true; }
   if (card) {
+    if (isIos && !standalone && location.hash === '#instalar') callCard(); // veio de outro navegador
     card.querySelector('[data-install-close]').addEventListener('click', function () { rememberClosed(); hideCard(); });
     cardNow.addEventListener('click', function () {
       if (!installEvent) { explain('Abre o menu ⋮ do Chrome e toca em "Instalar app" ou "Adicionar ao ecrã principal".'); return; }

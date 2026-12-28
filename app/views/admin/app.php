@@ -15,7 +15,7 @@ use DoubleA\Csrf;
   <button class="a-btn a-btn--primary" type="button" data-install hidden>Instalar o painel</button>
   <p data-platform="android">Se o botão não aparecer, abre o menu <strong>⋮</strong> do Chrome e escolhe <strong>Instalar app</strong> ou <strong>Adicionar ao ecrã principal</strong>.</p>
   <div data-platform="ios">
-    <?= \DoubleA\View::partial('partials/ios-steps') ?>
+    <?= \DoubleA\View::partial('partials/ios-steps', ['painel' => true]) ?>
     <p>Depois abre o painel pelo ícone novo e liga lá os avisos (a partir do iOS 16.4).</p>
   </div>
   <p data-platform="computador">No Chrome ou no Edge, usa o ícone de instalar na barra de endereço. No telemóvel, abre esta mesma página.</p>
