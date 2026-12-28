@@ -64,6 +64,7 @@
   document.querySelectorAll('[data-platform]').forEach(function (el) { el.hidden = standalone || el.getAttribute('data-platform') !== platform; });
   document.querySelectorAll('[data-installed]').forEach(function (el) { el.hidden = !standalone; });
   if (isIos) document.querySelectorAll('[data-ios-steps]').forEach(function (el) { el.hidden = el.getAttribute('data-ios-steps') !== iosBrowser; });
+  if (/^pt-BR/i.test(navigator.language)) document.querySelectorAll('[data-br]').forEach(function (el) { el.textContent = el.getAttribute('data-br'); });
   var installEvent = null;
   function toggleInstall(on) { document.querySelectorAll('[data-install]').forEach(function (b) { b.hidden = !on; }); }
   window.addEventListener('beforeinstallprompt', function (e) {
