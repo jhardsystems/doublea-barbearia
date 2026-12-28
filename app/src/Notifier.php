@@ -99,13 +99,18 @@ final class Notifier
         return strlen($digits) === 9 && $key !== '' ? 'c:' . RateLimiter::key('aviso|' . $digits . '|' . $key) : null;
     }
 
-    /** @param array{endpoint:string, p256dh:string, auth:string} $sub */
-    public function subscribe(string $audience, array $sub, string $userAgent = ''): void
+    /**
+     * @param array{endpoint:string, p256dh:string, auth:string} $sub
+     * @return bool  o aparelho ainda não recebia estes avisos
+     */
+    public function subscribe(string $audience, array $sub, string $userAgent = ''): bool
     {
         $hash = hash('sha256', $sub['endpoint']);
         $now = Clock::nowDb();
-        $this->db->transaction(function (Database $db) use ($audience, $sub, $hash, $now, $userAgent) {
+        $isNew = false;
+        $this->db->transaction(function (Database $db) use ($audience, $sub, $hash, $now, $userAgent, &$isNew) {
             $created = $db->value('SELECT created_at FROM push_subscriptions WHERE audience = ? AND endpoint_hash = ?', [$audience, $hash]);
+            $isNew = !$created;
             $db->run('DELETE FROM push_subscriptions WHERE audience = ? AND endpoint_hash = ?', [$audience, $hash]);
             $db->insert('push_subscriptions', [
                 'audience' => $audience, 'endpoint_hash' => $hash, 'endpoint' => $sub['endpoint'],
@@ -117,6 +122,7 @@ final class Notifier
                 $db->run('DELETE FROM push_subscriptions WHERE id = ?', [(int) $r['id']]);
             }
         }, true);
+        return $isNew;
     }
 
     /** Desliga um aparelho. $kind: "a" (painel) ou "c" (cliente). */
@@ -206,6 +212,20 @@ final class Notifier
         };
     }
 
+    /**
+     * O cliente acabou de marcar: confirma-lhe a marcação.
+     *
+     * @param array<string,mixed> $b
+     * @param string|null $endpointHash  só este aparelho (acabou de ligar os avisos); null = todos os que já estavam ligados
+     */
+    public function bookingConfirmation(array $b, ?string $endpointHash = null): bool
+    {
+        $what = sprintf('%s: %s, com %s.', ucfirst(self::when($b)), self::services($b), $b['staff_name']);
+        return $b['status'] === 'pending'
+            ? $this->toCustomer($b, 'Pedido de marcação enviado', $what . ' Avisamos-te quando a barbearia confirmar.', $endpointHash)
+            : $this->toCustomer($b, 'Marcação confirmada', $what, $endpointHash);
+    }
+
     /** O barbeiro fez um encaixe para este cliente. @param array<string,mixed> $b */
     public function bookingAdded(array $b): bool
     {
@@ -236,16 +256,19 @@ final class Notifier
     // ---------------- Envio ----------------
 
     /** @param array<string,mixed> $b */
-    private function toCustomer(array $b, string $title, string $body): bool
+    private function toCustomer(array $b, string $title, string $body, ?string $endpointHash = null): bool
     {
-        return $this->safely(function () use ($b, $title, $body): bool {
+        return $this->safely(function () use ($b, $title, $body, $endpointHash): bool {
             $ttl = Clock::fromDb((string) $b['ends_at'])->getTimestamp() - Clock::now()->getTimestamp();
             $audience = self::customerAudience((string) $b['customer_phone'], (string) $b['customer_name']);
             if ($ttl <= 0 || $audience === null) {
                 return false;
             }
             $token = BookingService::linkToken((string) $b['reference']);
-            return $this->enqueue($this->db->all('SELECT * FROM push_subscriptions WHERE audience = ?', [$audience]), [
+            $rows = $endpointHash === null
+                ? $this->db->all('SELECT * FROM push_subscriptions WHERE audience = ?', [$audience])
+                : $this->db->all('SELECT * FROM push_subscriptions WHERE audience = ? AND endpoint_hash = ?', [$audience, $endpointHash]);
+            return $this->enqueue($rows, [
                 'title' => $title,
                 'body' => $body,
                 'url' => $token === null ? url('consultar') : url('marcacao/' . $b['reference'], ['t' => $token]),

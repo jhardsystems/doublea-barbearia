@@ -330,6 +330,7 @@ final class SiteController extends Controller
         $in = $this->jsonBody() ?? [];
         $sub = WebPush::parseSubscription($in['subscription'] ?? null);
         $audience = null;
+        $b = null;
         if (is_string($in['ref'] ?? null) && is_string($in['token'] ?? null)) {
             $b = $this->app->bookings->findByToken($in['ref'], $in['token']);
             $audience = $b === null ? null : Notifier::customerAudience((string) $b['customer_phone'], (string) $b['customer_name']);
@@ -342,7 +343,12 @@ final class SiteController extends Controller
                 : 'Este navegador não permitiu ligar os avisos.'], 422);
             return;
         }
-        $this->app->notifier->subscribe($audience, $sub, (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+        $isNew = $this->app->notifier->subscribe($audience, $sub, (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+        // Ligou os avisos logo depois de marcar: a confirmação ainda não chegou a este aparelho
+        if ($isNew && $b !== null && in_array($b['status'], ['pending', 'confirmed'], true)
+            && Clock::now()->getTimestamp() - Clock::fromDb((string) $b['created_at'])->getTimestamp() < 900) {
+            $this->app->notifier->bookingConfirmation($b, hash('sha256', $sub['endpoint']));
+        }
         $this->json(['ok' => true]);
     }
 

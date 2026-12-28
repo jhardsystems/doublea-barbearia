@@ -483,6 +483,23 @@ $nt->bookingCreated($pb);
 eq($count(), 0, 'administrador desativado não recebe');
 $db->update('admins', ['is_active' => 1], ['id' => $admA]);
 
+section('Avisos: confirmação ao cliente que marca');
+$bk1 = $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => $s1, 'date' => '2026-12-18', 'time' => '10:00', 'name' => 'Rita Confirmada', 'phone' => '966 777 002']), '10.5.0.2')['booking'];
+eq($nt->bookingConfirmation($bk1), false, 'sem avisos ligados não envia');
+$audR = (string) Notifier::customerAudience('966777002', 'Rita');
+eq($nt->subscribe($audR, $device('rita1')), true, 'primeiro telemóvel é novo');
+eq($nt->subscribe($audR, $device('rita1')), false, 'ligar outra vez já não é novo');
+$nt->subscribe($audR, $device('rita2'));
+check($nt->bookingConfirmation($bk1), 'quem já tinha avisos recebe a confirmação');
+eq($count(), 2, 'confirmação em todos os telemóveis do cliente');
+check($nt->bookingConfirmation($bk1, hash('sha256', 'https://fcm.googleapis.com/fcm/send/rita2')), 'aparelho acabado de ligar recebe a confirmação');
+eq($count(), 1, 'só nesse aparelho');
+$nt->bookingCreated($bk1);
+$nt->bookingConfirmation($bk1);
+eq($count(), 3, 'uma marcação avisa o barbeiro e o cliente');
+$nt->unsubscribe('c', hash('sha256', 'https://fcm.googleapis.com/fcm/send/rita1'));
+$nt->unsubscribe('c', hash('sha256', 'https://fcm.googleapis.com/fcm/send/rita2'));
+
 section('Avisos: aparelhos');
 Env::set('APP_KEY', 'segredo-de-teste');
 $link = (string) BookingService::linkToken((string) $pb['reference']);

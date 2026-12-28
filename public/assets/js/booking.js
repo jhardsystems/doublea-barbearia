@@ -574,11 +574,14 @@
     pol.appendChild(h('p', { text: 'Cancelamento: ' + (cfg.policies.cancellation || 'regras a definir pela barbearia.') }));
     if (cfg.policies.late) pol.appendChild(h('p', { text: 'Atrasos: ' + cfg.policies.late }));
     pol.appendChild(h('p', { text: 'Não pedimos dados de pagamento. O pagamento é feito na barbearia.' }));
+    if (hasPush() && window.DoubleaPush.canAsk()) pol.appendChild(h('p', { text: 'Ao confirmares, permite as notificações: recebes aqui a confirmação e um aviso se a hora mudar.' }));
   }
+  function hasPush() { return Boolean(window.DoubleaPush && document.querySelector('[data-push-template]')); }
 
   function submit() {
     if (view.submitting) return;
     view.submitting = true;
+    if (hasPush()) window.DoubleaPush.ask();
     renderChrome();
     hideGlobalError();
     var body = {
@@ -691,7 +694,7 @@
   // Cartão "Recebe avisos" (pwa.js); não existe na demonstração estática.
   function pushCard(res) {
     var tpl = document.querySelector('[data-push-template]');
-    if (!tpl || !window.DoubleaPush) return null;
+    if (!hasPush()) return null;
     var card = tpl.content.firstElementChild.cloneNode(true);
     card.setAttribute('data-csrf', cfg.csrf);
     card.setAttribute('data-ref', res.reference);

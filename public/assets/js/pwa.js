@@ -7,6 +7,7 @@
   var script = document.currentScript;
   var BASE = script.getAttribute('data-base'); // termina em "/"
   var ENDPOINT_KEY = 'doublea-avisos-endereco';
+  var CLIENT_KEY = 'doublea-avisos-cliente';
   var ADMIN_KEY = 'doublea-avisos-painel';
 
   var ua = navigator.userAgent;
@@ -203,7 +204,7 @@
       if (card.getAttribute('data-ref')) { body.ref = card.getAttribute('data-ref'); body.token = card.getAttribute('data-token'); }
       return post(api, body, csrf).then(function () {
         write(ENDPOINT_KEY, sub.endpoint);
-        write(admin ? ADMIN_KEY : 'doublea-avisos-cliente', '1');
+        write(admin ? ADMIN_KEY : CLIENT_KEY, '1');
         showOn();
       });
     }
@@ -223,7 +224,7 @@
     off.addEventListener('click', function () {
       busy(off, currentSub().then(function (sub) {
         return (sub ? post(api + '/desligar', { endpoint: sub.endpoint }, csrf) : Promise.resolve()).then(function () {
-          write(admin ? ADMIN_KEY : 'doublea-avisos-cliente', null);
+          write(admin ? ADMIN_KEY : CLIENT_KEY, '0'); // desligou de propósito: não volta a ligar sozinho
           showOff();
         });
       }));
@@ -234,15 +235,27 @@
       }).then(function () { status.textContent = 'Aviso de teste enviado. Deve aparecer dentro de segundos.'; }));
     });
 
+    function connect() { busy(on, subscribe(card.getAttribute('data-key')).then(send)); }
     if (Notification.permission === 'denied') { showBlocked(); return; }
     showOff();
     // Já autorizou antes: liga também esta marcação sem voltar a perguntar
-    if (Notification.permission === 'granted' && read(admin ? ADMIN_KEY : 'doublea-avisos-cliente') === '1') {
-      busy(on, subscribe(card.getAttribute('data-key')).then(send));
+    if (Notification.permission === 'granted' && read(admin ? ADMIN_KEY : CLIENT_KEY) === '1') {
+      connect();
+    } else if (asking) { // autorização pedida ao confirmar a marcação
+      asking.then(function (p) { if (p === 'granted') connect(); else if (p === 'denied') showBlocked(); });
     }
   }
 
-  window.DoubleaPush = { mount: mount };
+  // Ao confirmar a marcação pede logo a autorização (tem de ser dentro do toque), para a confirmação
+  // chegar como notificação. Só pergunta quando ainda não houve resposta.
+  var asking = null;
+  function canAsk() { return supported && Notification.permission === 'default'; }
+  function ask() {
+    if (canAsk()) asking = Notification.requestPermission().catch(function () { return 'default'; });
+    else if (supported && Notification.permission === 'granted' && read(CLIENT_KEY) !== '0') asking = Promise.resolve('granted');
+  }
+
+  window.DoubleaPush = { mount: mount, ask: ask, canAsk: canAsk };
   document.querySelectorAll('[data-push]').forEach(mount);
 
   // Painel: em cada sessão nova confirma que este aparelho continua ligado à conta
