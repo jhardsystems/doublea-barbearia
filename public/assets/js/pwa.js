@@ -12,6 +12,9 @@
   var ua = navigator.userAgent;
   var isIos = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   var platform = isIos ? 'ios' : (/Android/.test(ua) ? 'android' : 'computador');
+  // No iPhone, o caminho para instalar depende do navegador.
+  var inApp = /Instagram|FBAN|FBAV|TikTok|musical_ly|Bytedance|; wv\)/i.test(ua);
+  var iosBrowser = inApp || /FxiOS|EdgiOS|OPiOS|OPT\/|GSA\//.test(ua) ? 'outro' : (/CriOS/.test(ua) ? 'chrome' : 'safari');
   var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   var supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
@@ -60,6 +63,7 @@
   document.documentElement.classList.toggle('is-app', standalone);
   document.querySelectorAll('[data-platform]').forEach(function (el) { el.hidden = standalone || el.getAttribute('data-platform') !== platform; });
   document.querySelectorAll('[data-installed]').forEach(function (el) { el.hidden = !standalone; });
+  if (isIos) document.querySelectorAll('[data-ios-steps]').forEach(function (el) { el.hidden = el.getAttribute('data-ios-steps') !== iosBrowser; });
   var installEvent = null;
   function toggleInstall(on) { document.querySelectorAll('[data-install]').forEach(function (b) { b.hidden = !on; }); }
   window.addEventListener('beforeinstallprompt', function (e) {
@@ -72,8 +76,15 @@
     document.querySelectorAll('[data-installed]').forEach(function (el) { el.hidden = false; });
   });
   document.addEventListener('click', function (e) {
-    // [data-install-link] é uma ligação para a página da app: sem pedido do navegador (iPhone), segue para lá.
+    // [data-install-link] é uma ligação para a página da app: sem pedido do navegador, segue para lá.
     var btn = e.target.closest && e.target.closest('[data-install], [data-install-link]');
+    if (btn && isIos && card && !standalone) { // iPhone: os passos aparecem aqui, sem mudar de página
+      e.preventDefault();
+      iosSteps(); card.hidden = false;
+      card.classList.remove('is-called'); void card.offsetWidth; card.classList.add('is-called');
+      card.querySelector('[data-install-close]').focus({ preventScroll: true });
+      return;
+    }
     if (!btn || !installEvent) return;
     e.preventDefault();
     hideCard();
@@ -90,7 +101,6 @@
   var cardText = card && card.querySelector('[data-install-text]');
   var cardNow = card && card.querySelector('[data-install-now]');
   var cardHow = card && card.querySelector('[data-install-how]');
-  var inApp = /Instagram|FBAN|FBAV|TikTok|musical_ly|Bytedance|; wv\)/i.test(ua);
   function explain(text) { cardText.textContent = text; cardNow.hidden = true; cardHow.hidden = false; }
   function showCard() {
     if (!card || standalone) return;
@@ -98,6 +108,7 @@
     if (installEvent) { cardNow.hidden = false; cardHow.hidden = true; }
     card.hidden = false;
   }
+  function iosSteps() { cardText.hidden = true; card.querySelector('[data-install-ios]').hidden = false; cardNow.parentNode.hidden = true; }
   function rememberClosed() { if (!isPanel) write(CLOSED_KEY, String(Date.now())); }
   function hideCard() { if (card) card.hidden = true; }
   if (card) {
@@ -110,8 +121,8 @@
       ev.userChoice.then(function (c) { if (c.outcome !== 'accepted') rememberClosed(); });
     });
     if (platform !== 'computador' && !read(INSTALLED_KEY)) {
-      if (inApp) explain('Para instalares, abre este site no ' + (isIos ? 'Safari.' : 'Chrome.'));
-      else if (isIos) explain('No Safari, toca em Partilhar e depois em "Adicionar ao ecrã principal".');
+      if (isIos) iosSteps();
+      else if (inApp) explain('Para instalares, abre este site no Chrome.');
       else if (!('onbeforeinstallprompt' in window)) explain(cardText.textContent);
       var check = navigator.getInstalledRelatedApps ? navigator.getInstalledRelatedApps() : Promise.resolve([]);
       check.catch(function () { return []; }).then(function (apps) { if (apps.length === 0) showCard(); });
