@@ -29,6 +29,7 @@ use DoubleA\WebPush;
 
 // A sessão tem de começar antes de qualquer saída (como num pedido HTTP real)
 \DoubleA\Session::start();
+ob_start(); // sem saída enviada, os testes do login podem renovar o identificador de sessão
 
 set_exception_handler(static function (\Throwable $e): void {
     echo "\nERRO INESPERADO: " . get_class($e) . ': ' . $e->getMessage() . ' em ' . $e->getFile() . ':' . $e->getLine() . "\n";
@@ -206,6 +207,13 @@ check(!in_array('10:00', $times($av->slotsForRange($TUE, $TUE, 30, [$s2])[$TUE])
 check(!in_array('10:15', $times($av->slotsForRange($TUE, $TUE, 30, [$s2])[$TUE]), true), 'concluída: 10:15 sobrepõe-se e fica ocupada');
 eq(throws(fn () => $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => (string) $s2, 'time' => '10:00', 'phone' => '913 000 011']), '10.0.0.11')), SlotUnavailableException::class, 'não se marca por cima de uma marcação concluída');
 check(is_string($bk->changeStatus((int) $r2['booking']['id'], 'inexistente')), 'estado desconhecido recusado');
+check(is_string($bk->changeStatus((int) $r2['booking']['id'], 'confirmed')), 'concluída não volta a confirmada');
+eq(BookingService::TRANSITIONS['cancelled'], [], 'cancelada não tem mais ações');
+$rDone = $bk->create(array_merge($base, ['services' => [$cut], 'staff_id' => (string) $s2, 'time' => '15:00', 'phone' => '913 000 012']), '10.0.0.12');
+$bk->changeStatus((int) $rDone['booking']['id'], 'completed');
+check(!in_array('15:00', $times($av->slotsForRange($TUE, $TUE, 30, [$s2])[$TUE]), true), 'concluída ocupa as 15:00');
+eq($bk->changeStatus((int) $rDone['booking']['id'], 'cancelled'), null, 'concluída pode ser cancelada');
+check(in_array('15:00', $times($av->slotsForRange($TUE, $TUE, 30, [$s2])[$TUE]), true), 'cancelar a concluída liberta as 15:00');
 
 section('Pausa nas mesmas horas em vários dias');
 $pp = TimeOff::periods('daily', '2026-12-31', '2027-01-02', '18:00', '', true);
@@ -361,6 +369,60 @@ Clock::freeze(new DateTimeImmutable('2026-11-30 10:00', Clock::local()));
 eq(throws(fn () => $auth->createAdmin('x@y.pt', 'X', 'curta')), ValidationException::class, 'palavra-passe curta recusada');
 check($auth->changePassword($adminId, 'errada', 'outra frase longa e segura') !== null, 'mudar palavra-passe exige a atual');
 eq($auth->changePassword($adminId, 'uma frase longa e segura', 'outra frase longa e segura'), null, 'mudar palavra-passe');
+
+section('Manter conectado (10 dias)');
+$fresh = static function (): void { $_SESSION = []; }; // como fechar a app: a sessão perde-se, o cookie fica
+$pwAdmin = 'outra frase longa e segura';
+$fresh();
+$auth->login($adminId, false);
+eq(\DoubleA\Session::rememberCookie(), null, 'sem a opção não cria cookie');
+$fresh();
+eq($auth->current(), null, 'sem a opção, fechar a app pede login');
+$auth->login($adminId, true);
+$remTok = (string) \DoubleA\Session::rememberCookie();
+$csrf1 = Csrf::token();
+$fresh();
+eq((int) ($auth->current()['id'] ?? 0), $adminId, 'com a opção, abre direto no painel');
+eq(Csrf::token(), $csrf1, 'páginas já abertas continuam válidas');
+Clock::freeze(new DateTimeImmutable('2026-12-10 09:55', Clock::local()));
+$fresh();
+check($auth->current() !== null, 'quase 10 dias depois continua conectado');
+Clock::freeze(new DateTimeImmutable('2026-12-10 10:01', Clock::local()));
+$fresh();
+eq($auth->current(), null, 'depois de 10 dias pede a palavra-passe');
+eq(\DoubleA\Session::rememberCookie(), null, 'cookie fora do prazo é apagado');
+Clock::freeze(new DateTimeImmutable('2026-11-30 10:00', Clock::local()));
+$cn = \DoubleA\Session::isHttps() ? '__Host-doublea_adm' : 'doublea_adm';
+$parts = explode('.', $remTok);
+$forged = [
+    'prazo aumentado' => $parts[0] . '.' . ((int) $parts[1] + 86400) . '.' . $parts[2] . '.' . $parts[3],
+    'outra conta' => ($adminId + 1) . '.' . $parts[1] . '.' . $parts[2] . '.' . $parts[3],
+    'assinatura errada' => $parts[0] . '.' . $parts[1] . '.' . $parts[2] . '.' . str_repeat('0', 64),
+    'lixo' => 'abc',
+];
+foreach ($forged as $what => $bad) {
+    $fresh();
+    $_COOKIE[$cn] = $bad;
+    eq($auth->current(), null, "cookie falsificado recusado: $what");
+}
+$_COOKIE[$cn] = $remTok;
+$db->update('admins', ['is_active' => 0], ['id' => $adminId]);
+$fresh();
+eq($auth->current(), null, 'conta desativada não entra');
+$db->update('admins', ['is_active' => 1], ['id' => $adminId]);
+$_COOKIE[$cn] = $remTok;
+$fresh();
+$auth->current();
+eq($auth->changePassword($adminId, $pwAdmin, 'terceira frase longa e segura'), null, 'mudar a palavra-passe com sessão mantida');
+$auth->renewAfterPasswordChange($adminId);
+$newTok = (string) \DoubleA\Session::rememberCookie();
+eq(explode('.', $newTok)[1] ?? '', $parts[1], 'este aparelho continua, com o mesmo prazo');
+$fresh();
+check($auth->current() !== null, 'este aparelho continua conectado');
+$fresh();
+$_COOKIE[$cn] = $remTok;
+eq($auth->current(), null, 'os outros aparelhos têm de entrar de novo');
+unset($_COOKIE[$cn]);
 
 section('CSRF');
 $_SESSION = [];

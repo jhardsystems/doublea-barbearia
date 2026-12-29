@@ -202,6 +202,22 @@ if (!fs.existsSync(credFile)) {
   const out = await adm.form('/admin/sair', { _csrf: csrfFrom(det2.text) });
   ok(out.status === 303, 'terminar sessão');
   ok((await adm.req('/admin')).status === 303, 'depois de sair, o painel volta a pedir login');
+
+  section('Manter conectado');
+  const form = await adm.req('/admin/entrar');
+  ok(/name="remember"[^>]*checked/.test(form.text), 'opção "Manter conectado" no login');
+  const inn = await adm.form('/admin/entrar', { _csrf: csrfFrom(form.text), email, password: pw, remember: '1' });
+  const rc = (inn.headers.getSetCookie?.() || []).find((c) => c.includes('doublea_adm=')) || '';
+  ok(/httponly/i.test(rc) && /samesite=lax/i.test(rc) && /max-age=8(64000|63999)/i.test(rc), 'cookie de 10 dias, HttpOnly e SameSite');
+  const oldCsrf = csrfFrom((await adm.req('/admin/conta')).text);
+  delete adm.cookies.doublea_sess; // fechar a app
+  ok((await adm.req('/admin')).status === 200, 'ao reabrir vai direto para o painel');
+  delete adm.cookies.doublea_sess;
+  const late = await adm.form('/admin/conta', { _csrf: oldCsrf, new_password: 'a', new_password_confirm: 'b', current_password: '' });
+  ok(late.status === 303 && (late.headers.get('location') || '').endsWith('/admin/conta'), 'formulário aberto antes continua a funcionar');
+  await adm.form('/admin/sair', { _csrf: oldCsrf });
+  delete adm.cookies.doublea_sess;
+  ok((await adm.req('/admin')).status === 303, 'depois de sair, não volta a entrar sozinho');
   void before;
 }
 

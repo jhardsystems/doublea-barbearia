@@ -15,11 +15,14 @@ final class BookingService
         'completed' => 'Concluída',
     ];
 
-    /** Transições permitidas no painel. */
+    /**
+     * Transições permitidas no painel. Concluída e cancelada não voltam a confirmada: para isso é preciso
+     * uma marcação nova. A concluída ainda pode ser cancelada (cliente que faltou ou desistiu), o que liberta o horário.
+     */
     public const TRANSITIONS = [
         'pending' => ['confirmed', 'cancelled', 'completed'],
         'confirmed' => ['completed', 'cancelled', 'pending'],
-        'completed' => ['confirmed'],
+        'completed' => ['cancelled'],
         'cancelled' => [],
     ];
 

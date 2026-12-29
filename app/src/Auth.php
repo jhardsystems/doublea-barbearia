@@ -10,6 +10,7 @@ final class Auth
     private const MAX_FAILS_PER_IP = 10;
     private const MAX_FAILS_PER_EMAIL = 5;
     private const WINDOW = 900; // 15 minutos
+    public const REMEMBER_DAYS = 10;
 
     public function __construct(private Database $db, private RateLimiter $limiter)
     {
@@ -53,15 +54,93 @@ final class Auth
     /** @return array<string,mixed>|null */
     public function current(): ?array
     {
-        $id = Session::adminId();
+        $id = Session::adminId() ?? $this->resume();
         if ($id === null) {
             return null;
         }
         $admin = $this->db->one('SELECT id, email, name FROM admins WHERE id = ? AND is_active = 1', [$id]);
         if ($admin === null) {
             Session::logout();
+            Session::clearRememberCookie();
         }
         return $admin;
+    }
+
+    /**
+     * Inicia a sessão depois de a palavra-passe ter sido confirmada. Com $remember, este aparelho fica
+     * conectado REMEMBER_DAYS dias a contar de agora; o prazo não se renova com o uso.
+     */
+    public function login(int $adminId, bool $remember): void
+    {
+        if (!$remember) {
+            Session::clearRememberCookie();
+            Session::loginAdmin($adminId);
+            return;
+        }
+        $expires = Clock::now()->getTimestamp() + self::REMEMBER_DAYS * 86400;
+        $this->remember($adminId, $expires);
+    }
+
+    /** Depois de mudar a palavra-passe: os outros aparelhos saem, este continua com o mesmo prazo. */
+    public function renewAfterPasswordChange(int $adminId): void
+    {
+        $token = Session::rememberCookie();
+        $expires = $token === null ? 0 : (int) (explode('.', $token)[1] ?? 0);
+        $now = Clock::now()->getTimestamp();
+        if ($expires > $now && $expires <= $now + self::REMEMBER_DAYS * 86400) {
+            $this->remember($adminId, $expires);
+        } else {
+            $this->login($adminId, false);
+        }
+    }
+
+    private function remember(int $adminId, int $expires): void
+    {
+        $token = $this->rememberToken($adminId, $expires, bin2hex(random_bytes(16)));
+        if ($token === null) {
+            Session::loginAdmin($adminId);
+            return;
+        }
+        Session::setRememberCookie($token, $expires);
+        Session::loginAdmin($adminId, self::csrfFor($token));
+    }
+
+    /** Retoma a sessão a partir do cookie "manter conectado", se for autêntico e estiver no prazo. */
+    private function resume(): ?int
+    {
+        $token = Session::rememberCookie();
+        if ($token === null) {
+            return null;
+        }
+        if (preg_match('~^(\d{1,10})\.(\d{1,12})\.([a-f0-9]{32})\.[a-f0-9]{64}$~D', $token, $m)
+            && (int) $m[2] > Clock::now()->getTimestamp()) {
+            $expected = $this->rememberToken((int) $m[1], (int) $m[2], $m[3]);
+            if ($expected !== null && hash_equals($expected, $token)) {
+                Session::loginAdmin((int) $m[1], self::csrfFor($token));
+                return (int) $m[1];
+            }
+        }
+        Session::clearRememberCookie();
+        return null;
+    }
+
+    /**
+     * id.prazo.aleatório.assinatura. A assinatura depende do hash da palavra-passe: mudar a palavra-passe
+     * ou desativar a conta anula todos os aparelhos conectados, sem precisar de tabela própria.
+     */
+    private function rememberToken(int $adminId, int $expires, string $nonce): ?string
+    {
+        $hash = $this->db->value('SELECT password_hash FROM admins WHERE id = ? AND is_active = 1', [$adminId]);
+        if (!is_string($hash) || $hash === '') {
+            return null;
+        }
+        $data = $adminId . '.' . $expires . '.' . $nonce;
+        return $data . '.' . hash_hmac('sha256', 'manter-conectado|' . $data, $hash . '|' . Env::get('APP_KEY', ''));
+    }
+
+    private static function csrfFor(string $token): string
+    {
+        return hash_hmac('sha256', 'csrf', $token);
     }
 
     public static function passwordProblem(string $password): ?string

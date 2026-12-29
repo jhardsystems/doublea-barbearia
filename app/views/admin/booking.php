@@ -53,6 +53,7 @@ $labels = ['confirmed' => 'Confirmar', 'completed' => 'Marcar como concluída', 
     </form>
     <?php endforeach; ?>
   </div>
+  <?php if ($b['status'] === 'completed'): ?><p class="a-muted a-small">Serviço encerrado. Se o cliente faltou ou desistiu, cancela: o horário fica livre e o valor sai das contas.</p><?php endif; ?>
   <p class="a-muted a-small">O cliente vê o estado atualizado na ligação da marcação. Se tiver os avisos ligados na app, recebe também uma notificação.</p>
   <?php endif; ?>
 </section>

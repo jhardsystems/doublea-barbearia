@@ -93,6 +93,8 @@ code { background: var(--areia); padding: 0 0.3em; border-radius: 3px; }
 .a-fieldset legend { font-weight: 700; padding: 0 0.3rem; }
 .a-fieldset--inline { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
 .a-check { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; cursor: pointer; }
+.a-field label.a-check { display: flex; margin-bottom: 0; }
+.a-field .a-check input { width: 1.25rem; min-height: 0; padding: 0; }
 .a-check input { width: 1.25rem; height: 1.25rem; accent-color: var(--ink); flex: none; }
 
 .a-quick { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1rem; }

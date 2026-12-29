@@ -55,8 +55,8 @@ O valor é o gravado na marcação. Dias e semanas (segunda a domingo) na hora d
 
 ```powershell
 npm run lint              # sintaxe de todos os PHP + saídas não escapadas + sintaxe do JS
-npm test                  # 98 verificações: disponibilidade, mudança de hora, sobreposições, validação, login, CSRF, RGPD
-npm run test:http         # 62 verificações ponta a ponta (servidor a correr; usa storage/DEV-ADMIN.txt para o login)
+npm test                  # disponibilidade, mudança de hora, sobreposições, validação, login, CSRF, RGPD
+npm run test:http         # ponta a ponta (servidor a correr; usa storage/DEV-ADMIN.txt para o login)
 node tools/php.mjs bin/check-overlaps.php   # garante que não há marcações sobrepostas
 ```
 
@@ -75,13 +75,15 @@ Para testar marcações **simultâneas** entre dois processos: arrancar uma segu
 - Datas guardadas em **UTC**; mostradas e introduzidas em **Europe/Lisbon**, incluindo as mudanças
   de hora.
 - Estados: pendente, confirmada, cancelada, concluída. As transições permitidas estão em
-  `BookingService::TRANSITIONS`.
+  `BookingService::TRANSITIONS`. Concluída e cancelada não voltam a confirmada; cancelar liberta o horário.
 - Cancelamento pelo cliente através da ligação privada da marcação (configurável: ligado/desligado
   e antecedência mínima). Alterações: texto configurável. O cliente contacta a barbearia.
 
 ## Segurança e privacidade
 
 - Palavras-passe com `password_hash` (bcrypt/argon2, com rehash automático); mínimo de 12 caracteres.
+- "Manter conectado" no login do painel: cookie próprio assinado (`Auth::REMEMBER_DAYS` = 10 dias, sem renovação).
+  Sair apaga-o neste aparelho; mudar a palavra-passe anula-o em todos os outros.
 - Sessão com cookies `HttpOnly`, `SameSite=Lax`, `Secure` em HTTPS, ID renovado no login, expiração
   ao fim de 2 h de inatividade e 12 h no máximo.
 - CSRF em todos os POST (formulários e API). Validação de todos os dados no servidor.

@@ -1,5 +1,6 @@
 <?php
 /** @var ?string $error */
+use DoubleA\Auth;
 use DoubleA\Csrf;
 use DoubleA\View;
 ?>
@@ -17,6 +18,10 @@ use DoubleA\View;
     <div class="a-field">
       <label for="password">Palavra-passe</label>
       <input id="password" name="password" type="password" autocomplete="current-password" required>
+    </div>
+    <div class="a-field">
+      <label class="a-check"><input type="checkbox" name="remember" value="1" aria-describedby="remember-help"<?= !empty($remember) ? ' checked' : '' ?>> Manter conectado</label>
+      <p class="a-help" id="remember-help">Só voltas a pôr a palavra-passe daqui a <?= Auth::REMEMBER_DAYS ?> dias. Usa apenas no teu aparelho.</p>
     </div>
     <button class="a-btn a-btn--primary a-btn--block" type="submit">Entrar</button>
   </form>

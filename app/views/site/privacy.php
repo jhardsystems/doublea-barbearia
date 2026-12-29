@@ -50,7 +50,7 @@ $contact = $s->get('privacy_email') ?: $s->get('email');
     <p>Os servidores de alojamento poderão estar situados no Brasil. A Comissão Europeia reconheceu que o Brasil assegura um nível de proteção de dados adequado (Decisão de Execução (UE) 2026/179, de 26 de janeiro de 2026), pelo que esta transferência não exige garantias adicionais. <span class="tbd">Confirmar a localização e rever este parágrafo antes de publicar</span></p>
 
     <h2>Cookies</h2>
-    <p>Usamos apenas um cookie de sessão, estritamente necessário para o funcionamento do formulário de marcação e do painel de gestão (proteção contra pedidos forjados). Não usamos cookies de estatística, publicidade ou redes sociais, por isso não precisamos do teu consentimento para cookies. As fontes e imagens são servidas pelo próprio site, sem serviços de terceiros.</p>
+    <p>Usamos apenas um cookie de sessão, estritamente necessário para o funcionamento do formulário de marcação e do painel de gestão (proteção contra pedidos forjados). Quem gere a barbearia pode ainda escolher "Manter conectado" ao entrar no painel, o que cria um segundo cookie durante 10 dias; os clientes nunca o recebem. Não usamos cookies de estatística, publicidade ou redes sociais, por isso não precisamos do teu consentimento para cookies. As fontes e imagens são servidas pelo próprio site, sem serviços de terceiros.</p>
     <p>O teu navegador guarda também, só no teu aparelho (armazenamento local), as preferências que escolhes: o tema dia/noite, se pausaste as animações, se ligaste os avisos e se fechaste o convite para instalar a app. A app guarda ainda os ficheiros do site (aspeto e letras) para abrir mais depressa; as tuas marcações não ficam guardadas no aparelho.</p>
 
     <h2>Os teus direitos</h2>

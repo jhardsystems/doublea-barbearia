@@ -15,7 +15,7 @@ Duas apps no mesmo domínio, sem loja de aplicações e sem serviços pagos:
 - O cliente liga também os avisos no fim da marcação, na página da marcação ou em "Consultar marcação". Ficam ligados ao telemóvel + primeiro nome, por isso valem também para as marcações seguintes.
 - No calendário do painel, depois de mudar uma marcação, aparece se o cliente vai receber o aviso ou se é preciso falar com ele.
 - "Concluída" antes da hora continua a ser "Confirmada" para o cliente: não gera aviso repetido.
-- "Sair" no painel desliga os avisos desse aparelho. A sessão expirar não desliga.
+- "Sair" no painel desliga os avisos desse aparelho e o "Manter conectado" (10 dias). A sessão expirar não desliga os avisos.
 - iPhone: instala-se pelo Safari. No Chrome e no Instagram, "Baixar a app" abre o site no Safari com os passos à vista (`x-safari-https://`, iOS 17 ou superior).
 - iPhone: só funciona na app adicionada ao ecrã principal, iOS 16.4 ou superior.
 - O barbeiro deve instalar só o painel no telemóvel dele. Se instalar também a app do cliente, o Chrome pode não oferecer a instalação da segunda.

@@ -92,14 +92,15 @@ final class Session
         return $f;
     }
 
-    public static function loginAdmin(int $adminId): void
+    /** @param ?string $csrf token a usar (o "manter conectado" repete-o, para as páginas já abertas continuarem válidas) */
+    public static function loginAdmin(int $adminId, ?string $csrf = null): void
     {
         self::start();
         session_regenerate_id(true);
         $_SESSION['admin_id'] = $adminId;
         $_SESSION['admin_since'] = time();
         $_SESSION['admin_seen'] = time();
-        $_SESSION['_csrf'] = bin2hex(random_bytes(32));
+        $_SESSION['_csrf'] = $csrf ?? bin2hex(random_bytes(32));
     }
 
     public static function adminId(): ?int
@@ -117,6 +118,46 @@ final class Session
         }
         $_SESSION['admin_seen'] = $now;
         return $id;
+    }
+
+    // ---------- "Manter conectado" (cookie próprio, só neste aparelho; conteúdo criado e validado em Auth) ----------
+
+    private static function rememberName(): string
+    {
+        return self::isHttps() ? '__Host-doublea_adm' : 'doublea_adm';
+    }
+
+    public static function rememberCookie(): ?string
+    {
+        $v = $_COOKIE[self::rememberName()] ?? null;
+        return is_string($v) && $v !== '' ? $v : null;
+    }
+
+    public static function setRememberCookie(string $token, int $expires): void
+    {
+        self::sendRemember($token, $expires);
+        $_COOKIE[self::rememberName()] = $token;
+    }
+
+    public static function clearRememberCookie(): void
+    {
+        if (self::rememberCookie() !== null) {
+            self::sendRemember('', 1);
+            unset($_COOKIE[self::rememberName()]);
+        }
+    }
+
+    private static function sendRemember(string $value, int $expires): void
+    {
+        if (!headers_sent()) {
+            setcookie(self::rememberName(), $value, [
+                'expires' => $expires,
+                'path' => '/',
+                'secure' => self::isHttps(),
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+        }
     }
 
     public static function logout(): void

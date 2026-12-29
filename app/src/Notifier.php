@@ -201,6 +201,10 @@ final class Notifier
      */
     public function bookingStatusChanged(array $before, array $after): bool
     {
+        // depois da hora (ex.: cliente que faltou) é só arrumação das contas: não incomoda o cliente
+        if (Clock::fromDb((string) $after['ends_at']) <= Clock::now()) {
+            return false;
+        }
         $to = BookingService::customerStatus($after);
         if ($to === BookingService::customerStatus($before)) {
             return false;

@@ -518,10 +518,9 @@
       mv.addEventListener('click', function () { moveForm(d, b); mv.disabled = true; });
       actions.appendChild(mv);
     }
-    if (active) {
+    if (b.status !== 'cancelled') {
       statusBtn('cancelled', 'Desmarcar', 'a-btn--danger', 'Desmarcar a marcação de ' + b.customerName + ' (' + b.start + ')? O horário fica livre. O cliente não é avisado automaticamente.');
     }
-    if (b.status === 'completed') statusBtn('confirmed', 'Voltar a confirmada', '');
     if (bookingUrl) { var link = el('a', 'a-btn a-btn--sm a-btn--quiet', 'Abrir ficha'); link.href = bookingUrl.replace('{id}', b.id); actions.appendChild(link); }
     d.box.appendChild(actions);
     d.dlg.showModal();

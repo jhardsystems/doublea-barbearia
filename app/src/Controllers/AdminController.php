@@ -71,7 +71,7 @@ final class AdminController extends Controller
             $this->redirect('admin');
             return;
         }
-        $this->view('admin/login', ['flash' => Session::takeFlash(), 'email' => '', 'error' => null], 'admin');
+        $this->view('admin/login', ['flash' => Session::takeFlash(), 'email' => '', 'remember' => true, 'error' => null], 'admin');
     }
 
     public function login(): void
@@ -82,11 +82,11 @@ final class AdminController extends Controller
         $result = $this->app->auth->attempt($email, $password, client_ip());
         if (is_string($result)) {
             app_log('warning', 'Tentativa de login falhada');
-            $this->view('admin/login', ['flash' => [], 'email' => $email, 'error' => $result], 'admin', 401);
+            $this->view('admin/login', ['flash' => [], 'email' => $email, 'remember' => $this->post('remember') === '1', 'error' => $result], 'admin', 401);
             return;
         }
         $after = Session::get('after_login');
-        Session::loginAdmin($result);
+        $this->app->auth->login($result, $this->post('remember') === '1');
         Session::forget('after_login');
         $dest = is_string($after) && preg_match('~^/admin(/[a-z0-9/_-]*)?$~', $after) ? ltrim($after, '/') : 'admin';
         $this->redirect($dest);
@@ -101,6 +101,7 @@ final class AdminController extends Controller
             $this->app->notifier->unsubscribe('a', $endpoint);
         }
         Session::logout();
+        Session::clearRememberCookie();
         Session::flash('success', 'Sessão terminada.');
         $this->redirect('admin/entrar');
     }
@@ -900,7 +901,7 @@ final class AdminController extends Controller
             }
             $err = $this->app->auth->changePassword((int) $this->admin['id'], $this->post('current_password'), $new);
             if ($err === null) {
-                Session::loginAdmin((int) $this->admin['id']); // novo identificador de sessão
+                $this->app->auth->renewAfterPasswordChange((int) $this->admin['id']); // novo identificador de sessão
             }
             $this->back('admin/conta', $err ? 'error' : 'success', $err ?? 'Palavra-passe alterada.');
         }, true);
